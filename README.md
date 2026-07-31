@@ -1,0 +1,101 @@
+# Reddit Skills
+
+Reddit skills for AI coding agents — **post**, **audit visibility**, and **archive**, driven through
+your own logged-in Chrome. Every write is verified against AutoMod filtering, so an HTTP 200 never
+gets mistaken for a post anyone can actually see.
+
+[![skills.sh](https://skills.sh/b/L4A-ai/reddit-skills)](https://skills.sh/L4A-ai/reddit-skills)
+
+```bash
+npx skills add L4A-ai/reddit-skills
+```
+
+## The skills
+
+### `reddit-post` — write and verify
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-post
+```
+
+Create posts and comments through a real logged-in browser session. Dry run by default; `--yes`
+to actually write. Resolves flair before submitting, and re-reads after writing to report whether
+the post is live or sitting in the mod queue.
+
+### `reddit-seo` — is your post actually indexed?
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-seo
+```
+
+Reddit ranks in Google and is heavily cited by AI answer engines — but a post can look completely
+successful and be worth nothing. Large subreddits route submissions through AutoMod, where they sit
+reachable by direct link, absent from listings, and marked non-indexable.
+
+Measured on a real post, minutes apart, before and after a moderator approved it:
+
+```
+removed_by_category: "automod_filtered"   →   null
+is_robot_indexable:  false                →   true
+```
+
+Nothing about the post changed; a human approved it. Before that moment no crawler could see it.
+This skill reports that state — `live`, `automod_filtered`, `not_indexable`, `removed` — and checks
+a subreddit's flair and rule gates *before* you post, which is where most visibility is actually
+lost.
+
+### `reddit-archive` — capture a post with its media
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-archive
+```
+
+Full text, the whole comment tree, images, galleries, and **v.redd.it video with the audio merged
+back in** — Reddit's `fallback_url` is video-only, which is why most downloaders hand you a silent
+clip. Follows crossposts to the parent that actually holds the media. Emits a manifest so a capture
+is reproducible.
+
+![rdtx posting to Reddit](media/rdtx-demo.gif)
+
+*Real capture: `doctor` → dry-run → `submit --yes` → `comment` → read-back, ending on the live thread.*
+
+## Why the browser session model
+
+Three things, each established by measurement rather than assumption
+([evidence](packages/rdtx/browser-session.md)):
+
+- **The automation flag is set at launch, not by attaching.** Puppeteer and Playwright pass
+  `--enable-automation`, which sets `navigator.webdriver = true`. Start Chrome with *only*
+  `--remote-debugging-port` and attach after, and it stays `false`.
+- **"Prove your humanity" is transient, not a block.** A JS proof-of-work that self-resolves in
+  seconds. Treating it as a wall is the most common way to abandon a working setup.
+- **Exported cookie files rot in about a day.** `token_v2` expires and `reddit_session` will not
+  mint a fresh one — you get an anonymous token and a confusing logged-out 200. A live profile
+  refreshes its own token.
+
+## Requirements
+
+`node` ≥ 18, [`agent-browser`](https://github.com/vercel-labs/agent-browser), Google Chrome.
+`yt-dlp` + `ffmpeg` for video archiving. Optionally
+[`rdt-cli`](https://github.com/jackwener/rdt-cli) for headless reads.
+
+**Measured coverage:** 29 capabilities pass, 0 fail across `rdtx`, `rdt-cli`, and `agent-browser` —
+see [coverage.md](skills/reddit-post/references/coverage.md), reproduce with
+`bash skills/reddit-post/scripts/coverage.sh`.
+
+## Scope
+
+**One account — yours.** No multi-account support, no proxy rotation, no fingerprint spoofing, and
+none planned. Those target platform integrity detection rather than making your own automation
+work, and Reddit's terms prohibit them. The skills will tell you when a post was filtered; the
+correct response is a better-targeted post, not more of them.
+
+## Development
+
+`packages/rdtx/` holds the single source of truth. `npx skills add` copies one skill directory and
+nothing else, so each skill carries its own copy of the CLI — run `bash packages/rdtx/sync.sh`
+after editing, and CI asserts the copies match.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

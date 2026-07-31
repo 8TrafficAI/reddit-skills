@@ -1,0 +1,136 @@
+name: validate-skills
+
+# skills.sh resolves owner/repo straight from GitHub, so main IS the published artifact.
+# There is nothing to sync to — the job here is to make sure whatever lands on main is
+# installable and internally consistent.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Every skill has a SKILL.md with the required frontmatter
+        run: |
+          fail=0
+          shopt -s nullglob
+          dirs=(skills/*/)
+          if [ ${#dirs[@]} -eq 0 ]; then echo "::error::no skills found under skills/"; exit 1; fi
+          for d in "${dirs[@]}"; do
+            name=$(basename "$d")
+            f="$d/SKILL.md"
+            if [ ! -f "$f" ]; then echo "::error::$name is missing SKILL.md"; fail=1; continue; fi
+            if [ "$(head -1 "$f")" != "---" ]; then
+              echo "::error::$name: SKILL.md must open with YAML frontmatter"; fail=1; continue
+            fi
+            fm=$(awk 'NR>1 && /^---$/{exit} NR>1{print}' "$f")
+            for key in name description; do
+              echo "$fm" | grep -qE "^${key}:" || { echo "::error::$name: frontmatter missing '${key}'"; fail=1; }
+            done
+            declared=$(echo "$fm" | sed -n 's/^name:[[:space:]]*//p' | tr -d '"'"'"' ' | head -1)
+            if [ -n "$declared" ] && [ "$declared" != "$name" ]; then
+              echo "::error::$name: frontmatter name '$declared' does not match directory"; fail=1
+            fi
+            echo "  ok  $name"
+          done
+          exit $fail
+
+      - name: skills.sh.json is valid and references only real skills
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          m = json.load(open('skills.sh.json'))
+          groupings = m.get('groupings')
+          assert isinstance(groupings, list) and 1 <= len(groupings) <= 50, "groupings must be 1-50 items"
+          assert m.get('notGrouped', 'bottom') in ('top', 'bottom'), "notGrouped must be top|bottom"
+          on_disk = {d for d in os.listdir('skills') if os.path.isdir(f'skills/{d}')}
+          listed, bad = set(), []
+          for g in groupings:
+              assert g.get('title') and 1 <= len(g['title']) <= 120, "grouping needs a 1-120 char title"
+              assert isinstance(g.get('skills'), list) and g['skills'], "grouping needs a non-empty skills list"
+              if len(g.get('description', '')) > 500: bad.append(f"description over 500 chars: {g['title']}")
+              for s in g['skills']:
+                  listed.add(s)
+                  if s not in on_disk: bad.append(f"listed but not on disk: {s}")
+          for s in sorted(on_disk - listed):
+              print(f"::warning::{s} exists but is not grouped in skills.sh.json")
+          if bad:
+              for b in bad: print(f"::error::{b}")
+              sys.exit(1)
+          print(f"  ok  {len(listed)} skill(s) grouped, {len(on_disk)} on disk")
+          PY
+
+      - name: Bundled scripts parse
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            node --check "$f" && echo "  ok  $f" || { echo "::error::$f failed node --check"; fail=1; }
+          done < <(find skills -name '*.mjs' -o -name '*.js')
+          while IFS= read -r f; do
+            bash -n "$f" && echo "  ok  $f" || { echo "::error::$f failed bash -n"; fail=1; }
+          done < <(find skills -name '*.sh')
+          exit $fail
+
+      - name: No credentials or internal research committed
+        run: |
+          fail=0
+          # experiments/ is internal and gitignored; a tracked copy means the ignore was bypassed
+          if git ls-files --error-unmatch experiments >/dev/null 2>&1; then
+            echo "::error::experiments/ is tracked but must stay internal"; fail=1
+          fi
+          while IFS= read -r f; do
+            echo "::error::credential-shaped file tracked: $f"; fail=1
+          done < <(git ls-files | grep -iE '(cookie|credential|secret)s?.*\.(json|txt)$|\.pem$|\.key$|audit\.jsonl$' || true)
+          # Session material inside file contents. The pathspec excludes this workflow so its
+          # own pattern strings don't match themselves.
+          SCAN=(':!.github/workflows/validate-skills.yml')
+          if git grep -nIE 'reddit_session=|token_v2=[A-Za-z0-9]|eyJhbGciOi' -- . "${SCAN[@]}" >/dev/null 2>&1; then
+            echo "::error::possible session token in tracked content"
+            git grep -nIE 'reddit_session=|token_v2=[A-Za-z0-9]|eyJhbGciOi' -- . "${SCAN[@]}" | head -5
+            fail=1
+          fi
+          [ $fail -eq 0 ] && echo "  ok  no credentials or internal research tracked"
+          exit $fail
+
+      - name: Per-skill CLI copies match the canonical source
+        # Each skill ships its own copy because `skills add` copies one directory. Re-running the
+        # sync must be a no-op; if it isn't, someone edited a copy instead of packages/rdtx/.
+        run: |
+          bash packages/rdtx/sync.sh
+          if ! git diff --quiet; then
+            echo "::error::skill copies are out of sync — edit packages/rdtx/ then run sync.sh"
+            git diff --stat
+            exit 1
+          fi
+          echo "  ok  all skill copies match packages/rdtx/"
+
+      - name: Skill installs cleanly via the real CLI
+        # The agent id must be a value the CLI accepts ("claude-code", not "claude") —
+        # a wrong one fails with "Invalid agents" while still cloning, which looks like
+        # success if you only skim the log. This step is fatal on purpose.
+        run: |
+          work=$(mktemp -d)
+          git clone --depth 1 --quiet "$GITHUB_WORKSPACE" "$work/repo"
+          cd "$work"
+          # `--yes` is the skills CLI's own flag, distinct from npx's: without it the CLI
+          # stops on an interactive "Installation scope" prompt that CI can never answer.
+          npx --yes skills add "./repo" --agent claude-code --yes 2>&1 | tee out.txt
+          grep -q "Installation complete" out.txt || { echo "::error::skills add did not complete"; exit 1; }
+          for f in SKILL.md scripts/rdtx.mjs references/browser-session.md; do
+            [ -f ".claude/skills/reddit-post/$f" ] || { echo "::error::installed skill missing $f"; exit 1; }
+          done
+          node --check .claude/skills/reddit-post/scripts/rdtx.mjs
+          # A skill must be self-contained: the installed copy has to run on its own.
+          node .claude/skills/reddit-post/scripts/rdtx.mjs --help | grep -q "rdtx submit" \
+            || { echo "::error::installed CLI does not expose its own surface"; exit 1; }
+          echo "  ok  installed and self-contained"

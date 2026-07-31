@@ -1,0 +1,42 @@
+# Internal research — not part of the distribution.
+# Covers approaches evaluated and in some cases deliberately not built.
+experiments/
+skills-evals/
+
+# Runtime state produced by the skills. Session material — never commit.
+.rdtx/
+.eval-results/
+archive/
+cookies.txt
+audit.jsonl
+
+# Credentials / secrets — never commit
+creds/
+*cookie*.json
+*credential*.json
+*secret*.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Node
+node_modules/
+dist/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

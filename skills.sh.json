@@ -1,0 +1,11 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "notGrouped": "bottom",
+  "groupings": [
+    {
+      "title": "Reddit",
+      "description": "Post, audit, and archive Reddit from a coding agent — through your own logged-in browser, with every write verified against AutoMod filtering so a 200 never gets mistaken for visibility.",
+      "skills": ["reddit-post", "reddit-seo", "reddit-archive"]
+    }
+  ]
+}
