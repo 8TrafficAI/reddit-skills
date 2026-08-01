@@ -102,6 +102,24 @@ States are `live`, `automod_filtered`, `not_indexable`, `removed`. Treat anythin
 as not published yet, and **wait rather than reposting** — reposting to escape a filter converts
 one filtered post into a spam pattern across the account. Pass `--no-verify` to skip the check.
 
+## Image posts: link, don't upload
+
+Native image **upload** is not reachable from a CDP-attached session. Measured, all failing:
+`/api/media/asset.json` returns 403 with modhash, with `X-CSRF-Token`, with a `csrf_token` field,
+and with both; setting `input.files` via `DataTransfer` sticks but shreddit's Lit component ignores
+the synthetic `change`; `DragEvent` drop is ignored the same way; and old.reddit's `#image` input is
+`display:none` so a selector-based upload silently no-ops. Reddit's uploader requires trusted
+events.
+
+What does work is an image **link** post, which Reddit renders with a preview:
+
+```bash
+rdtx submit <sub> "Title" --url https://raw.githubusercontent.com/<owner>/<repo>/main/img.png --yes
+```
+
+So host the image somewhere public — a repo works — and link it. For text posts, put image URLs in
+the body; they render as links, not inline.
+
 ## Choosing a target when testing
 
 Use `r/test` or the user's own profile subreddit (`u_<username>`). Both exist for this and affect
