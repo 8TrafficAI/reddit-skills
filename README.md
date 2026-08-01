@@ -44,6 +44,26 @@ This skill reports that state — `live`, `automod_filtered`, `not_indexable`, `
 a subreddit's flair and rule gates *before* you post, which is where most visibility is actually
 lost.
 
+### `reddit-scout` — where can you actually post?
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-scout
+```
+
+Every Reddit prospecting tool finds threads. Almost none check whether posting is *permitted* —
+so you spend a post into a subreddit that bans self-promotion and lose it, plus some account
+standing. `reddit-scout` ranks candidates on relevance, engagement, and reach, then multiplies by
+whether promotion is allowed at all:
+
+```
+✅  32  r/AIAgentsInAction     34,798  no explicit promotion restriction
+⚠️  20  r/LocalLLaMA          789,143  allowed with conditions — Limit Self-Promotion
+🚫      r/programming       6,906,051  DO NOT POST — "No Product Promotion/I Made This"
+```
+
+Scoring components are all reported, so you can disagree with the ranking instead of trusting a
+number. Research only — it never posts.
+
 ### `reddit-archive` — capture a post with its media
 
 ```bash

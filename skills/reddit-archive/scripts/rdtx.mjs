@@ -666,6 +666,97 @@ async function cmdRequirements(argv) {
   out({ ok: true, ...d });
 }
 
+/**
+ * Find subreddits worth posting to, and — the part every other prospecting tool skips — whether
+ * you are actually allowed to post there. A thread you cannot post to, or a subreddit that removes
+ * self-promotion, is not a lead. Scoring is deliberately transparent: every component is reported
+ * so a human can disagree with the ranking rather than trust a black-box number.
+ */
+async function cmdScout(argv) {
+  const query = argv._[0];
+  if (!query) { log('usage: rdtx scout "<query>" [--limit 8] [--time month] [--min-subs 1000]'); process.exit(EXIT.USAGE); }
+  const limit = Number(argv.limit ?? 8);
+  const time = argv.time || 'year';
+  const minSubs = Number(argv['min-subs'] ?? 1000);
+
+  await navigate('https://www.reddit.com/');
+  await settle();
+  await pace('read');
+
+  // Which subreddits actually host this conversation, weighted by how much of it they host.
+  const found = await evalInPage(`(async () => {
+    const r = await __rf('/search.json?q=' + encodeURIComponent(${JSON.stringify(query)}) +
+      '&sort=relevance&t=${time}&limit=100&raw_json=1',
+      {credentials:'include', headers:{'Accept':'application/json'}});
+    if (!r.ok) return { status: r.status };
+    const ch = (await r.json()).data.children || [];
+    const bySub = {};
+    for (const c of ch) {
+      const p = c.data;
+      const s = (bySub[p.subreddit] ||= { sub: p.subreddit, hits: 0, score_sum: 0, comment_sum: 0, examples: [] });
+      s.hits++; s.score_sum += p.score || 0; s.comment_sum += p.num_comments || 0;
+      if (s.examples.length < 3) s.examples.push({ title: (p.title||'').slice(0,90),
+        score: p.score, comments: p.num_comments, permalink: p.permalink,
+        age_days: Math.round((Date.now()/1000 - p.created_utc)/86400) });
+    }
+    return { status: 200, total: ch.length, subs: Object.values(bySub).sort((a,b)=>b.hits-a.hits).slice(0, 18) };
+  })()`);
+
+  if (found.status !== 200) { out({ ok: false, error: 'search_failed', status: found.status }); process.exit(EXIT.FAILED); }
+
+  const results = [];
+  for (const cand of found.subs) {
+    await pace('read');
+    const meta = await evalInPage(`(async () => {
+      const g = async (u) => { const r = await __rf(u,{credentials:'include',headers:{'Accept':'application/json'}});
+                               return r.ok ? await r.json() : null; };
+      const a = await g('/r/${cand.sub}/about.json?raw_json=1');
+      const rl = await g('/r/${cand.sub}/about/rules.json?raw_json=1');
+      const rq = await g('/api/v1/${cand.sub}/post_requirements.json');
+      if (!a) return { status: 404 };
+      const d = a.data || {};
+      const rules = (rl && rl.rules || []).map(x => ({ name: x.short_name || '', desc: (x.description||'').slice(0,400) }));
+      return { status: 200, subscribers: d.subscribers, active: d.accounts_active,
+        over_18: d.over18, type: d.subreddit_type, submission_type: d.submission_type,
+        flair_required: rq ? !!rq.is_flair_required : null,
+        rules: rules.map(r => r.name),
+        promo_rules: rules.filter(r => /promo|advertis|spam|self|blog|referral|solicit/i.test(r.name + ' ' + r.desc))
+                          .map(r => r.name).slice(0,4),
+        bans_promo: rules.some(r => /no (product )?promo|no self[- ]promo|no advertis|no blogspam|i made this/i.test(r.name + ' ' + r.desc)) };
+    })()`);
+    if (meta.status !== 200 || (meta.subscribers ?? 0) < minSubs) continue;
+
+    // Transparent components — relevance from search share, engagement from real activity,
+    // and a hard gate on whether promotion is permitted at all.
+    const relevance = Math.min(1, cand.hits / Math.max(1, found.subs[0].hits));
+    const engagement = Math.min(1, (cand.comment_sum / Math.max(1, cand.hits)) / 40);
+    const reach = Math.min(1, Math.log10(Math.max(10, meta.subscribers)) / 7);
+    const permitted = meta.bans_promo ? 0 : (meta.promo_rules.length ? 0.55 : 1);
+    const score = Math.round(100 * (0.35*relevance + 0.2*engagement + 0.15*reach) * (permitted || 0.01));
+
+    results.push({
+      subreddit: cand.sub, score,
+      verdict: meta.bans_promo ? 'DO NOT POST — promotion banned'
+             : meta.promo_rules.length ? 'allowed with conditions — read the rules'
+             : 'no explicit promotion restriction',
+      subscribers: meta.subscribers, search_hits: cand.hits,
+      avg_comments: Math.round(cand.comment_sum / Math.max(1, cand.hits)),
+      flair_required: meta.flair_required,
+      promo_rules: meta.promo_rules, bans_promo: meta.bans_promo,
+      components: { relevance: +relevance.toFixed(2), engagement: +engagement.toFixed(2),
+                    reach: +reach.toFixed(2), permitted },
+      examples: cand.examples,
+    });
+  }
+
+  results.sort((a, b) => b.score - a.score);
+  const postable = results.filter((r) => !r.bans_promo);
+  out({ ok: true, query, time_window: time, subreddits_examined: results.length,
+        postable: postable.length, banned: results.length - postable.length,
+        note: 'Scores rank candidates; they do not grant permission. Read promo_rules before posting, and post distinct content per subreddit — identical cross-posts are the pattern spam filters look for.',
+        results: results.slice(0, limit) });
+}
+
 async function cmdAudit() {
   if (!existsSync(AUDIT_LOG)) { out({ ok: true, entries: [] }); return; }
   const { readFileSync } = await import('node:fs');
@@ -704,6 +795,7 @@ const HELP = `rdtx — Reddit write CLI for agents, over your own logged-in Chro
   rdtx archive <permalink> [...]       full bundle: text, comments, images,
       --out <dir> --comments <n>       galleries, v.redd.it video (audio merged)
       --no-media                       metadata only
+  rdtx scout "<query>" [--limit n]      rank subreddits AND check if promo is allowed
   rdtx requirements <sub>              flair/rules/gates BEFORE you post
   rdtx inbox [--unread] [--limit n]    replies, mentions, messages
   rdtx me                              karma totals + account age
@@ -720,7 +812,7 @@ const table = {
   launch: cmdLaunch, login: cmdLogin, doctor: cmdDoctor,
   submit: cmdSubmit, comment: cmdComment, reply: cmdComment,
   read: cmdRead, archive: cmdArchive, inbox: cmdInbox, me: cmdMe,
-  requirements: cmdRequirements, reqs: cmdRequirements, audit: cmdAudit,
+  requirements: cmdRequirements, reqs: cmdRequirements, scout: cmdScout, audit: cmdAudit,
 };
 
 if (!cmd || cmd === '--help' || cmd === '-h' || !table[cmd]) {

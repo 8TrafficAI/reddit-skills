@@ -4,8 +4,13 @@
   "groupings": [
     {
       "title": "Reddit",
-      "description": "Post, audit, and archive Reddit from a coding agent — through your own logged-in browser, with every write verified against AutoMod filtering so a 200 never gets mistaken for visibility.",
-      "skills": ["reddit-post", "reddit-seo", "reddit-archive"]
+      "description": "Post, scout, audit, and archive Reddit from a coding agent \u2014 through your own logged-in browser, with promotion rules checked before you post and every write verified against AutoMod filtering.",
+      "skills": [
+        "reddit-post",
+        "reddit-seo",
+        "reddit-scout",
+        "reddit-archive"
+      ]
     }
   ]
 }
