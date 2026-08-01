@@ -102,23 +102,40 @@ States are `live`, `automod_filtered`, `not_indexable`, `removed`. Treat anythin
 as not published yet, and **wait rather than reposting** — reposting to escape a filter converts
 one filtered post into a spam pattern across the account. Pass `--no-verify` to skip the check.
 
-## Image posts: link, don't upload
+## Image posts
 
-Native image **upload** is not reachable from a CDP-attached session. Measured, all failing:
-`/api/media/asset.json` returns 403 with modhash, with `X-CSRF-Token`, with a `csrf_token` field,
-and with both; setting `input.files` via `DataTransfer` sticks but shreddit's Lit component ignores
-the synthetic `change`; `DragEvent` drop is ignored the same way; and old.reddit's `#image` input is
-`display:none` so a selector-based upload silently no-ops. Reddit's uploader requires trusted
-events.
+Image upload works, but only through a **trusted** path. Two things had to be true, and both were
+found by failing first:
 
-What does work is an image **link** post, which Reddit renders with a preview:
+**Synthetic events are ignored.** Setting `input.files` from page JavaScript sticks on the element
+and shreddit's Lit component never reacts; a dispatched `DragEvent` is ignored the same way. The
+API route is closed too — `/api/media/asset.json` 403s under modhash, `X-CSRF-Token`, a
+`csrf_token` field, and all combinations. What works is `DOM.setFileInputFiles` over CDP, which the
+page cannot distinguish from a human choosing a file.
+
+**Most of the file inputs are decoys.** The composer keeps ~7 mounted at once as placeholders for
+the other post types, and `setFileInputFiles` **succeeds silently against the inert ones** — the
+command returning is not evidence of anything. Only the input with `accept="image/*"` actually
+holds the file. `image-post.mjs` sweeps every candidate and keeps whichever ends up non-empty.
 
 ```bash
-rdtx submit <sub> "Title" --url https://raw.githubusercontent.com/<owner>/<repo>/main/img.png --yes
+# stage everything, submit nothing (default)
+node scripts/image-post.mjs test "My title" --image ./a.png,./b.png
+
+# actually post
+node scripts/image-post.mjs test "My title" --image ./a.png --flair "Skill Share" --yes
 ```
 
-So host the image somewhere public — a repo works — and link it. For text posts, put image URLs in
-the body; they render as links, not inline.
+Title goes in via `Input.insertText` after a real `Input.dispatchMouseEvent` click, and Post is
+clicked at its measured coordinates — all trusted, all through Reddit's own composer, so there is
+no write protocol to reimplement.
+
+**Gotcha: Reddit persists composer drafts.** Images staged in an earlier session are still there
+when you navigate back, so a post can go out with more images than you passed. Check the returned
+`n` against what you supplied, or clear the draft first.
+
+Image **link** posts remain available and need none of this — `submit --url <image-url>` renders
+with a preview.
 
 ## Choosing a target when testing
 
