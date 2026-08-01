@@ -164,8 +164,23 @@ async function cmdLogin() {
         instruction: 'Log in by hand in the Chrome window that is now open. rdtx never handles your password. Then run: rdtx doctor' });
 }
 
+/**
+ * Every read and write here is a *same-origin* fetch, so it only works while the attached tab is
+ * actually on reddit.com. The tab is shared and something else may have navigated it away — a
+ * file:// page, a docs tab — and the failure then surfaces as a bare "Failed to fetch" that looks
+ * like a network problem rather than a wrong-page problem. Check and correct it instead.
+ */
+async function ensureOrigin() {
+  const loc = await evalInPage(`(() => ({ host: location.host, proto: location.protocol }))()`)
+    .catch(() => null);
+  if (loc && /(^|\.)reddit\.com$/.test(loc.host)) return;
+  await navigate('https://www.reddit.com/');
+  await settle();
+}
+
 /** Resolve the CSRF material Reddit currently expects. Answers the open modhash question empirically. */
 async function getCsrf() {
+  await ensureOrigin();
   return evalInPage(`(async () => {
     const r = await __rf('/api/me.json', {credentials:'include', headers:{'Accept':'application/json'}});
     let name=null, modhash=null;
@@ -393,6 +408,7 @@ function describeVisibility(p) {
 }
 
 async function cmdRead(argv) {
+  await ensureOrigin();
   const target = argv._[0];
   if (!target) { log('usage: rdtx read <permalink>'); process.exit(EXIT.USAGE); }
   await navigate(target.startsWith('http') ? target : `https://www.reddit.com${target}`);
@@ -491,6 +507,7 @@ function planMedia(p) {
 }
 
 async function cmdArchive(argv) {
+  await ensureOrigin();
   const target = argv._[0];
   if (!target) { log('usage: rdtx archive <permalink> [--out <dir>] [--comments N] [--no-media]'); process.exit(EXIT.USAGE); }
   const { writeFileSync, mkdirSync: mk } = await import('node:fs');
@@ -584,6 +601,7 @@ async function cmdArchive(argv) {
 }
 
 async function cmdInbox(argv) {
+  await ensureOrigin();
   const which = argv.unread ? 'unread' : 'inbox';
   const limit = Number(argv.limit ?? 25);
   await navigate('https://www.reddit.com/');
@@ -606,6 +624,7 @@ async function cmdInbox(argv) {
 }
 
 async function cmdMe() {
+  await ensureOrigin();
   await navigate('https://www.reddit.com/');
   await settle();
   await pace('read');
@@ -638,6 +657,7 @@ async function cmdMe() {
  * outright, and a rule violation gets the post removed, which costs more than not posting.
  */
 async function cmdRequirements(argv) {
+  await ensureOrigin();
   const sub = argv._[0];
   if (!sub) { log('usage: rdtx requirements <subreddit>'); process.exit(EXIT.USAGE); }
   await navigate(`https://www.reddit.com/r/${sub}/`);
@@ -673,6 +693,7 @@ async function cmdRequirements(argv) {
  * so a human can disagree with the ranking rather than trust a black-box number.
  */
 async function cmdScout(argv) {
+  await ensureOrigin();
   const query = argv._[0];
   if (!query) { log('usage: rdtx scout "<query>" [--limit 8] [--time month] [--min-subs 1000]'); process.exit(EXIT.USAGE); }
   const limit = Number(argv.limit ?? 8);
