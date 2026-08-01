@@ -778,6 +778,103 @@ async function cmdScout(argv) {
         results: results.slice(0, limit) });
 }
 
+/**
+ * Sample what a subreddit actually upvotes, so a draft can be written in its register rather than
+ * in the flat explanatory voice that reads as machine-written. Existing tone skills derive voice
+ * from *your* brand guidelines; this derives it from the community's own top posts.
+ *
+ * The split matters: this command only measures. Turning measurements into a voice is judgement,
+ * and that belongs to the agent reading the samples — see the reddit-voice SKILL.md.
+ */
+async function cmdVoice(argv) {
+  await ensureOrigin();
+  const sub = argv._[0];
+  if (!sub) { log('usage: rdtx voice <subreddit> [--sample 20] [--sort top|hot] [--time month]'); process.exit(EXIT.USAGE); }
+  const n = Math.min(Number(argv.sample ?? 20), 50);
+  const sort = argv.sort || 'top';
+  const time = argv.time || 'month';
+  await pace('read');
+
+  const data = await evalInPage(`(async () => {
+    const r = await __rf('/r/${sub}/${sort}.json?limit=${n}&t=${time}&raw_json=1',
+      {credentials:'include', headers:{'Accept':'application/json'}});
+    if (!r.ok) return { status: r.status };
+    const posts = (await r.json()).data.children.filter(c => !c.data.stickied).map(c => c.data);
+    return { status: 200, posts: posts.map(p => ({
+      title: p.title, score: p.score, comments: p.num_comments, flair: p.link_flair_text || null,
+      is_self: p.is_self, body: (p.selftext || '').slice(0, 1400),
+      author_is_op_active: p.author !== '[deleted]', permalink: p.permalink,
+      age_days: Math.round((Date.now()/1000 - p.created_utc)/86400) })) };
+  })()`);
+  if (data.status !== 200) { out({ ok: false, error: 'fetch_failed', status: data.status }); process.exit(EXIT.FAILED); }
+
+  // Top comments from the most-discussed threads — comment register differs from post register.
+  const busiest = [...data.posts].sort((a, b) => b.comments - a.comments).slice(0, 4);
+  const comments = [];
+  for (const p of busiest) {
+    await pace('read');
+    const c = await evalInPage(`(async () => {
+      const r = await __rf('${p.permalink}.json?limit=12&sort=top&raw_json=1',
+        {credentials:'include', headers:{'Accept':'application/json'}});
+      if (!r.ok) return { items: [] };
+      const d = await r.json();
+      return { items: (d[1].data.children||[]).filter(x=>x.kind==='t1').slice(0,6)
+        .map(x => ({ score: x.data.score, body: (x.data.body||'').slice(0,500) })) };
+    })()`).catch(() => ({ items: [] }));
+    comments.push(...c.items);
+  }
+
+  const titles = data.posts.map((p) => p.title);
+  const bodies = data.posts.filter((p) => p.is_self && p.body.length > 40).map((p) => p.body);
+  const words = (s) => s.toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [];
+  const STOP = new Set('the and for you your that this with have has are was but not from what all can will just like get about how why when who out one more some there their they them then than into out its it\'s i\'m i\'ve don\'t doesn\'t'.split(/\s+/));
+
+  // Distinctive vocabulary and recurring bigrams — the closest programmatic proxy for the
+  // shared references and running jokes a regular would recognise.
+  const freq = {}; const bigrams = {};
+  for (const t of [...titles, ...bodies, ...comments.map((c) => c.body)]) {
+    const w = words(t).filter((x) => !STOP.has(x));
+    w.forEach((x) => { freq[x] = (freq[x] || 0) + 1; });
+    for (let i = 0; i < w.length - 1; i++) { const b = `${w[i]} ${w[i+1]}`; bigrams[b] = (bigrams[b] || 0) + 1; }
+  }
+  const top = (o, k) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k).map(([t, c]) => ({ t, c }));
+  const pct = (arr, f) => Math.round(100 * arr.filter(f).length / Math.max(1, arr.length));
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length/2)] : 0; };
+
+  out({ ok: true, subreddit: sub, sort, time, sampled: data.posts.length,
+    title_shape: {
+      median_chars: med(titles.map((t) => t.length)),
+      pct_question: pct(titles, (t) => t.trim().endsWith('?')),
+      pct_first_person: pct(titles, (t) => /\b(I|I'm|I've|my|we|our)\b/i.test(t)),
+      pct_all_lowercase: pct(titles, (t) => t === t.toLowerCase()),
+      pct_has_number: pct(titles, (t) => /\d/.test(t)),
+      pct_colon_or_dash: pct(titles, (t) => /[:—–-]/.test(t)),
+    },
+    body_shape: {
+      self_post_pct: pct(data.posts, (p) => p.is_self),
+      median_chars: med(bodies.map((b) => b.length)),
+      pct_code_block: pct(bodies, (b) => /```|\n {4}\S/.test(b)),
+      pct_headers: pct(bodies, (b) => /^#{1,4}\s/m.test(b)),
+      pct_bold: pct(bodies, (b) => /\*\*/.test(b)),
+      pct_bullets: pct(bodies, (b) => /^[-*]\s/m.test(b)),
+      pct_links: pct(bodies, (b) => /https?:\/\//.test(b)),
+    },
+    comment_shape: {
+      sampled: comments.length,
+      median_chars: med(comments.map((c) => c.body.length)),
+      pct_under_200: pct(comments, (c) => c.body.length < 200),
+    },
+    distinctive_words: top(freq, 25),
+    recurring_phrases: top(bigrams, 18).filter((b) => b.c > 1),
+    flairs_used: top(data.posts.reduce((a, p) => (p.flair && (a[p.flair] = (a[p.flair]||0)+1), a), {}), 8),
+    samples: {
+      titles: data.posts.slice(0, 14).map((p) => ({ score: p.score, title: p.title })),
+      openings: bodies.slice(0, 8).map((b) => b.slice(0, 240).replace(/\s+/g, ' ')),
+      comments: comments.sort((a, b) => b.score - a.score).slice(0, 10),
+    },
+    note: 'Measurements only. Read the samples and write in that register — do not compute an average and imitate it.' });
+}
+
 async function cmdAudit() {
   if (!existsSync(AUDIT_LOG)) { out({ ok: true, entries: [] }); return; }
   const { readFileSync } = await import('node:fs');
@@ -817,6 +914,7 @@ const HELP = `rdtx — Reddit write CLI for agents, over your own logged-in Chro
       --out <dir> --comments <n>       galleries, v.redd.it video (audio merged)
       --no-media                       metadata only
   rdtx scout "<query>" [--limit n]      rank subreddits AND check if promo is allowed
+  rdtx voice <sub> [--sample 20]       sample what a sub upvotes, to write in its register
   rdtx requirements <sub>              flair/rules/gates BEFORE you post
   rdtx inbox [--unread] [--limit n]    replies, mentions, messages
   rdtx me                              karma totals + account age
@@ -833,7 +931,7 @@ const table = {
   launch: cmdLaunch, login: cmdLogin, doctor: cmdDoctor,
   submit: cmdSubmit, comment: cmdComment, reply: cmdComment,
   read: cmdRead, archive: cmdArchive, inbox: cmdInbox, me: cmdMe,
-  requirements: cmdRequirements, reqs: cmdRequirements, scout: cmdScout, audit: cmdAudit,
+  requirements: cmdRequirements, reqs: cmdRequirements, scout: cmdScout, voice: cmdVoice, audit: cmdAudit,
 };
 
 if (!cmd || cmd === '--help' || cmd === '-h' || !table[cmd]) {
