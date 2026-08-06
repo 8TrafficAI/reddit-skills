@@ -1,14 +1,36 @@
 # Reddit Skills
 
-Reddit skills for AI coding agents — **post**, **audit visibility**, and **archive**, driven through
-your own logged-in Chrome. Every write is verified against AutoMod filtering, so an HTTP 200 never
-gets mistaken for a post anyone can actually see.
+Reddit skills for AI coding agents — **scout communities**, **measure their register**, **post**,
+**audit visibility**, and **archive**, driven through your own logged-in Chrome. Every write is
+verified against AutoMod filtering, so an HTTP 200 never gets mistaken for a post anyone can
+actually see.
 
 [![skills.sh](https://skills.sh/b/L4A-ai/reddit-skills)](https://skills.sh/L4A-ai/reddit-skills)
 
 ```bash
 npx skills add L4A-ai/reddit-skills
 ```
+
+### 60-second read-only trial
+
+Install only the two research skills; neither one writes to Reddit:
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-scout -g -y
+npx skills add L4A-ai/reddit-skills@reddit-voice -g -y
+```
+
+Then ask your agent:
+
+```text
+Use $reddit-scout to rank communities for "agent skills" and show the current rule evidence.
+Then use $reddit-voice on the best permitted community and explain the expected post format.
+Do not post anything.
+```
+
+If a rule verdict or register measurement is wrong, open a
+[feedback issue](https://github.com/L4A-ai/reddit-skills/issues/new) with the command and subreddit,
+but never include cookies, tokens, or a browser-profile path.
 
 ## The skills
 
@@ -63,6 +85,18 @@ whether promotion is allowed at all:
 
 Scoring components are all reported, so you can disagree with the ranking instead of trusting a
 number. Research only — it never posts.
+
+### `reddit-voice` — what does this community actually sound like?
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-voice
+```
+
+Sample the posts and comments a subreddit currently rewards before drafting. It measures the
+expected post type, title/body/comment length, first-person usage, formatting, opening moves, and
+shared vocabulary, while returning the source samples for human judgement. It helps an agent match
+the community's format without copying an individual author or pretending that tone can make
+promotion acceptable where the rules forbid it. Research only — it never posts.
 
 ### `reddit-archive` — capture a post with its media
 

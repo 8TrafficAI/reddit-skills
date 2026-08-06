@@ -4,7 +4,7 @@
   "groupings": [
     {
       "title": "Reddit",
-      "description": "Post, scout, audit, and archive Reddit from a coding agent \u2014 through your own logged-in browser, with promotion rules checked before you post and every write verified against AutoMod filtering.",
+      "description": "Scout communities, learn their register, post, audit, and archive Reddit from a coding agent \u2014 through your own logged-in browser, with promotion rules checked before you post and every write verified against AutoMod filtering.",
       "skills": [
         "reddit-post",
         "reddit-seo",
