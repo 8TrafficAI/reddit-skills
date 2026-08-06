@@ -67,8 +67,10 @@ node scripts/rdtx.mjs submit test "My title" --text "Body" --yes  # actually pos
 
 An agent composing a post will often run the command just to inspect the payload. A tool that
 posts on first invocation turns that into a public, hard-to-undo action. The dry run returns the
-exact payload so the subreddit, title, and body can be confirmed before anything leaves the
-machine. Both dry runs and real writes append to `~/.rdtx/audit.jsonl` with `executed: true|false`.
+requested payload so the subreddit, title, body, URL, and requested flair can be confirmed before
+anything leaves the machine. It is fully local: no browser command or Reddit request is made, and
+both entries in `plan.remote_checks` report `not_run`. Both dry runs and real writes append to
+`~/.rdtx/audit.jsonl` with `executed: true|false`.
 
 ## Flair is required in most large subreddits
 
@@ -76,9 +78,10 @@ machine. Both dry runs and real writes append to `~/.rdtx/audit.jsonl` with `exe
 node scripts/rdtx.mjs submit ClaudeAI "Title" --text "Body" --flair "Skills" --yes
 ```
 
-`submit` resolves flair by name and checks `is_flair_required` **before** writing, so a missing
-flair fails locally rather than being rejected by Reddit after the fact. A wrong name returns the
-subreddit's actual flair list.
+After explicit `--yes` confirmation, `submit` resolves flair by name and checks
+`is_flair_required` **before** the write request, so a missing flair fails before Reddit creates a
+post. A wrong name returns the subreddit's actual flair list. The default dry run deliberately
+does not perform either remote check; it reports the requested flair for review instead.
 
 ## A 200 is not proof — this is the part people miss
 

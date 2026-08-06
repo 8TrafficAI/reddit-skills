@@ -254,6 +254,8 @@ jobs:
             if (result.plan?.remote_checks?.post_requirements !== "not_run") process.exit(1);
             if (!String(result.note).includes("No Reddit request was made")) process.exit(1);
           ' "$output"
+          grep -q 'no browser command or Reddit request is made' skills/reddit-post/SKILL.md
+          grep -q 'plan.remote_checks' skills/reddit-post/SKILL.md
           echo '  ok  public reddit-post evaluation stayed local and dry-run only'
 
       - name: skills.sh.json is valid and references only real skills
