@@ -17,11 +17,11 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
 
@@ -38,13 +38,25 @@ jobs:
             -s "$RUNNER_TEMP/plugin.schema.json" \
             -d plugin.json
           plugin_root=$(realpath .)
-          for package_path in plugin.json skills skills/*/SKILL.md; do
-            resolved=$(realpath "$package_path")
+          for required_path in plugin.json skills; do
+            resolved=$(realpath "$required_path")
+            case "$resolved" in
+              "$plugin_root"|"$plugin_root"/*) ;;
+              *) echo "::error::$required_path escapes the plugin root"; exit 1 ;;
+            esac
+          done
+          # Agent Plugins v1 allows symlinks only when their resolved targets remain inside the
+          # plugin root. Check every shipped path, not only the fixed discovery entrypoints.
+          while IFS= read -r -d '' package_path; do
+            if ! resolved=$(realpath "$package_path"); then
+              echo "::error::$package_path does not resolve to a package path"
+              exit 1
+            fi
             case "$resolved" in
               "$plugin_root"|"$plugin_root"/*) ;;
               *) echo "::error::$package_path escapes the plugin root"; exit 1 ;;
             esac
-          done
+          done < <(git ls-files -z)
           test -f plugin.json
           test -d skills
           test ! -e mcp.json || { echo "::error::mcp.json requires Agent Plugins MCP validation"; exit 1; }
@@ -186,13 +198,21 @@ jobs:
           cd "$work"
           # `--yes` is the skills CLI's own flag, distinct from npx's: without it the CLI
           # stops on an interactive "Installation scope" prompt that CI can never answer.
-          npx --yes skills add "./repo" --agent claude-code --yes 2>&1 | tee out.txt
+          npx --yes skills@1.5.22 add "./repo" --agent claude-code --yes 2>&1 | tee out.txt
           grep -q "Installation complete" out.txt || { echo "::error::skills add did not complete"; exit 1; }
-          for f in SKILL.md scripts/rdtx.mjs references/browser-session.md; do
-            [ -f ".claude/skills/reddit-post/$f" ] || { echo "::error::installed skill missing $f"; exit 1; }
+          for skill_dir in repo/skills/*; do
+            skill_name=$(basename "$skill_dir")
+            installed=".claude/skills/$skill_name"
+            for f in SKILL.md scripts/rdtx.mjs references/browser-session.md; do
+              [ -f "$installed/$f" ] || {
+                echo "::error::installed $skill_name is missing $f"
+                exit 1
+              }
+            done
+            node --check "$installed/scripts/rdtx.mjs"
+            (cd "$installed" && node scripts/rdtx.mjs --help) | grep -q "rdtx submit" || {
+              echo "::error::installed $skill_name CLI does not expose its own surface"
+              exit 1
+            }
+            echo "  ok  installed and self-contained: $skill_name"
           done
-          node --check .claude/skills/reddit-post/scripts/rdtx.mjs
-          # A skill must be self-contained: the installed copy has to run on its own.
-          node .claude/skills/reddit-post/scripts/rdtx.mjs --help | grep -q "rdtx submit" \
-            || { echo "::error::installed CLI does not expose its own surface"; exit 1; }
-          echo "  ok  installed and self-contained"
