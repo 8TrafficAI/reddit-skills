@@ -30,6 +30,11 @@ live post can be fetched or that media bytes can be downloaded.
 Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_archive` for this
 skill's evidence.
 
+An independent tester can submit the exact named verifier result through the
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Select the `reddit-archive` zero-input synthetic option only after running the installed copy. This
+proves installation and media-planning contracts, not a live fetch or downloaded media bytes.
+
 ## What you get
 
 ```

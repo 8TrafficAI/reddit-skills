@@ -185,16 +185,23 @@ jobs:
 
           completion = by_id.fetch('completion')
           expected_completion = [
+            'Installed and ran reddit-post zero-input synthetic verifier',
+            'Installed and ran reddit-seo zero-input synthetic verifier',
+            'Installed and ran reddit-scout zero-input synthetic verifier',
+            'Installed and ran reddit-voice zero-input synthetic verifier',
+            'Installed and ran reddit-archive zero-input synthetic verifier',
             'Installed and ran reddit-post as a dry run without --yes',
             'Installed and ran reddit-seo as a read-only visibility check',
             'Installed and ran reddit-voice as a read-only community-register check',
             'Installed and ran reddit-archive against one public post without any Reddit write',
             'Installed reddit-post, but did not complete its evaluation',
             'Installed reddit-seo, but did not complete its evaluation',
+            'Installed reddit-scout, but did not complete its evaluation',
             'Installed reddit-voice, but did not complete its evaluation',
             'Installed reddit-archive, but did not complete its evaluation',
             'Installation failed before reddit-post could run',
             'Installation failed before reddit-seo could run',
+            'Installation failed before reddit-scout could run',
             'Installation failed before reddit-voice could run',
             'Installation failed before reddit-archive could run'
           ]
@@ -212,6 +219,7 @@ jobs:
 
           network = by_id.fetch('network')
           expected_network = [
+            'Matched - zero-input synthetic verifier made no network request',
             'Matched - reddit-post dry run made no Reddit network request',
             'Matched - a read-only skill made only its documented public Reddit reads',
             'Mismatch - the run made an undocumented Reddit network request',
@@ -221,10 +229,10 @@ jobs:
           abort 'network boundary must require an explicit choice' if network.fetch('attributes').key?('default')
 
           safety = Array(by_id.dig('safety', 'attributes', 'options'))
-          abort 'all four safety confirmations must be required' unless
-            safety.length == 4 && safety.all? { |option| option['required'] == true }
+          abort 'all five safety confirmations must be required' unless
+            safety.length == 5 && safety.all? { |option| option['required'] == true }
           safety_text = safety.map { |option| option.fetch('label') }.join("\n")
-          %w[exact independently --yes public cookies].each do |term|
+          %w[exact independently --yes public cookies synthetic].each do |term|
             abort "safety confirmations must mention #{term}" unless safety_text.downcase.include?(term.downcase)
           end
 
@@ -234,8 +242,13 @@ jobs:
           %w[reddit-post reddit-seo reddit-voice reddit-archive].each do |skill|
             abort "README must include #{skill} evaluation" unless readme.include?("| `#{skill}` |")
           end
+          %w[reddit-post reddit-seo reddit-scout reddit-voice reddit-archive].each do |skill|
+            skill_text = File.read("skills/#{skill}/SKILL.md")
+            abort "#{skill} must link the installed-run report" unless
+              skill_text.include?('issues/new?template=reddit-skill-installed-run.yml')
+          end
 
-          puts '  ok  four named installed-run evidence paths are fail-closed'
+          puts '  ok  five named zero-input and four live installed-run paths are fail-closed'
           RUBY
 
       - name: Reddit-post public tester command is a real dry run

@@ -1,5 +1,5 @@
 name: Reddit skill installed-run report
-description: Report one independent reddit-post, reddit-seo, reddit-voice, or reddit-archive run without writing to Reddit.
+description: Report one independent named Reddit skill verifier or safe evaluation without writing to Reddit.
 title: "[tester-report] Reddit skill installed run: "
 labels:
   - tester-report
@@ -14,6 +14,11 @@ body:
         feedback, but do not count as completed runs. The `tester-report` label alone is
         not evidence.
 
+        The zero-input verifier is valid installed-and-ran contract evidence for any of
+        the five named skills. It uses fabricated fixtures and cannot prove current rules,
+        live visibility, writing quality, or media retrieval. Select a live/read-only
+        option only when you actually completed that separate evaluation.
+
         This evaluation must not create a Reddit post, comment, vote, message, follow, or
         moderation action. `reddit-post` must remain a dry run: never pass `--yes`
         to the rdtx evaluation command. Installer flags do not change this boundary.
@@ -25,16 +30,23 @@ body:
       label: Named skill completion
       description: Select the one statement that exactly matches this attempt.
       options:
+        - Installed and ran reddit-post zero-input synthetic verifier
+        - Installed and ran reddit-seo zero-input synthetic verifier
+        - Installed and ran reddit-scout zero-input synthetic verifier
+        - Installed and ran reddit-voice zero-input synthetic verifier
+        - Installed and ran reddit-archive zero-input synthetic verifier
         - Installed and ran reddit-post as a dry run without --yes
         - Installed and ran reddit-seo as a read-only visibility check
         - Installed and ran reddit-voice as a read-only community-register check
         - Installed and ran reddit-archive against one public post without any Reddit write
         - Installed reddit-post, but did not complete its evaluation
         - Installed reddit-seo, but did not complete its evaluation
+        - Installed reddit-scout, but did not complete its evaluation
         - Installed reddit-voice, but did not complete its evaluation
         - Installed reddit-archive, but did not complete its evaluation
         - Installation failed before reddit-post could run
         - Installation failed before reddit-seo could run
+        - Installation failed before reddit-scout could run
         - Installation failed before reddit-voice could run
         - Installation failed before reddit-archive could run
     validations:
@@ -45,7 +57,7 @@ body:
     attributes:
       label: Exact sanitized command
       description: Paste the command you ran, with local paths and account details replaced by placeholders.
-      placeholder: node scripts/rdtx.mjs ...
+      placeholder: node scripts/verify-synthetic.mjs
     validations:
       required: true
 
@@ -67,6 +79,7 @@ body:
       label: Reddit network boundary
       description: Did the run stay within the documented Reddit request boundary for this skill?
       options:
+        - Matched - zero-input synthetic verifier made no network request
         - Matched - reddit-post dry run made no Reddit network request
         - Matched - a read-only skill made only its documented public Reddit reads
         - Mismatch - the run made an undocumented Reddit network request
@@ -97,7 +110,7 @@ body:
     attributes:
       label: One compact observed outcome
       description: Report only the key dry-run, visibility, register, or archive fields needed to evaluate the skill.
-      placeholder: "dry_run=true; remote_checks=not_run; note=Nothing was posted. No Reddit request was made."
+      placeholder: "passed=true; static.installed_skill=reddit-scout; network_guard_trips=0"
     validations:
       required: true
 
@@ -131,4 +144,6 @@ body:
         - label: I used no Reddit content, or only public Reddit content, and did not attach archived content or local output files.
           required: true
         - label: I removed account names, cookies, tokens, browser-profile paths, local paths, and private content.
+          required: true
+        - label: I understand synthetic verifier evidence does not prove a live Reddit capability or current community state.
           required: true

@@ -45,6 +45,12 @@ checks. It does not prove current subreddit rules, live visibility, writing qual
 download, and it does not count as a completed live feature evaluation. After it passes, continue
 with one of the live/read-only trials below.
 
+If you independently installed one named skill and ran this verifier, submit the exact named result
+through the [structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Choose the matching **zero-input synthetic verifier** option. That report is evidence of an
+installed-and-ran contract evaluation only; it must never be presented as proof that the live
+feature, a current subreddit, or a real Reddit write was tested.
+
 ### 60-second live read-only trial
 
 Install only the two research skills; neither one writes to Reddit:
@@ -98,6 +104,11 @@ npx skills add L4A-ai/reddit-skills@reddit-post
 Create posts and comments through a real logged-in browser session. Dry run by default; `--yes`
 to actually write. Resolves flair before submitting, and re-reads after writing to report whether
 the post is live or sitting in the mod queue.
+
+![Maintainer-operated r/test posting smoke](media/rdtx-demo.gif)
+
+*Single-operator maintainer smoke evidence: `doctor` → dry-run → confirmed submit → comment →
+read-back. This demonstrates the write/read-back path, not organic adoption or an independent user.*
 
 ### `reddit-seo` — is your post actually indexed?
 
@@ -165,10 +176,6 @@ Full text, the whole comment tree, images, galleries, and **v.redd.it video with
 back in** — Reddit's `fallback_url` is video-only, which is why most downloaders hand you a silent
 clip. Follows crossposts to the parent that actually holds the media. Emits a manifest so a capture
 is reproducible.
-
-![rdtx posting to Reddit](media/rdtx-demo.gif)
-
-*Real capture: `doctor` → dry-run → `submit --yes` → `comment` → read-back, ending on the live thread.*
 
 ## Why the browser session model
 

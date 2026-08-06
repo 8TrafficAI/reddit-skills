@@ -35,6 +35,11 @@ draft written from real samples.
 Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_voice` for this
 skill's evidence.
 
+An independent tester can submit the exact named verifier result through the
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Select the `reddit-voice` zero-input synthetic option only after running the installed copy. This
+proves installation and aggregate-register contracts, not live community fit or writing quality.
+
 Live sampling requires Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile;
 see `references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
 

@@ -34,6 +34,11 @@ rules still require the read-only workflow below.
 Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_scout` for this
 skill's evidence.
 
+An independent tester can submit the exact named verifier result through the
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Select the `reddit-scout` zero-input synthetic option only after running the installed copy. This
+proves installation and ranking contracts, not current rules or permission to promote.
+
 Live scouting requires Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile;
 see `references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
 
