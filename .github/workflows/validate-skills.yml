@@ -81,6 +81,32 @@ jobs:
           done
           exit $fail
 
+      - name: Tester report form preserves attribution and safety gates
+        run: |
+          ruby <<'RUBY'
+          require 'yaml'
+
+          path = '.github/ISSUE_TEMPLATE/scout-test.yml'
+          form = YAML.safe_load(File.read(path), permitted_classes: [], permitted_symbols: [], aliases: false)
+          abort 'issue form must be a mapping' unless form.is_a?(Hash)
+          abort 'issue form needs a name' unless form['name'].is_a?(String) && !form['name'].empty?
+          abort 'issue form must apply tester-report' unless Array(form['labels']).include?('tester-report')
+
+          fields = Array(form['body']).select { |item| item.is_a?(Hash) && item['id'] }
+          by_id = fields.to_h { |item| [item['id'], item] }
+          required = %w[completion subreddit verdict rule_check safety]
+          missing = required.reject { |id| by_id.key?(id) }
+          abort "missing required evidence fields: #{missing.join(', ')}" unless missing.empty?
+
+          completion = Array(by_id.dig('completion', 'attributes', 'options'))
+          abort 'completion must distinguish an installed-and-ran report' unless
+            completion.any? { |option| option.include?('installed and ran') }
+          abort 'safety confirmation needs two required checks' unless
+            Array(by_id.dig('safety', 'attributes', 'options')).count { |option| option['required'] == true } >= 2
+
+          puts '  ok  tester report form is parseable and evidence-gated'
+          RUBY
+
       - name: skills.sh.json is valid and references only real skills
         run: |
           python3 - <<'PY'

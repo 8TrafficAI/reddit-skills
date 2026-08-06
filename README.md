@@ -28,9 +28,10 @@ Then use $reddit-voice on the best permitted community and explain the expected 
 Do not post anything.
 ```
 
-If a rule verdict or register measurement is wrong, open a
-[feedback issue](https://github.com/L4A-ai/reddit-skills/issues/new) with the command and subreddit,
-but never include cookies, tokens, or a browser-profile path.
+After the run, submit the three requested fields through the
+[read-only scout test form](https://github.com/L4A-ai/reddit-skills/issues/new?template=scout-test.yml).
+It separates completed runs from failed attempts and asks for one concrete rule match or mismatch.
+Never include cookies, tokens, account names, or a browser-profile path.
 
 ## The skills
 

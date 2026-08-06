@@ -1,0 +1,82 @@
+name: Reddit Scout test report
+description: Report one read-only reddit-scout run so maintainers can verify and improve its rule verdicts.
+title: "[scout-test]: "
+labels:
+  - tester-report
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing `reddit-scout`. This report is public. Do not include cookies,
+        tokens, account names, browser-profile paths, or private community content.
+
+        A report counts toward verified organic-user evidence only when you explicitly
+        confirm that you installed and ran the skill. Scores, stars, and inferred usage do
+        not count.
+
+  - type: dropdown
+    id: completion
+    attributes:
+      label: Test completion
+      description: Which statement accurately describes this attempt?
+      options:
+        - I installed and ran the read-only reddit-scout workflow
+        - I installed reddit-scout but could not complete the run
+        - I did not install or run reddit-scout
+    validations:
+      required: true
+
+  - type: input
+    id: subreddit
+    attributes:
+      label: Subreddit tested
+      description: Enter only the public subreddit name, for example r/ClaudeCode.
+      placeholder: r/example
+    validations:
+      required: true
+
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Scout verdict
+      description: Select the verdict shown by the skill.
+      options:
+        - no explicit promotion restriction
+        - allowed with conditions
+        - DO NOT POST — promotion banned
+        - command failed before a verdict
+    validations:
+      required: true
+
+  - type: textarea
+    id: rule_check
+    attributes:
+      label: One rule that was correct or wrong
+      description: Compare the output with the subreddit's current public rules and identify one concrete match or mismatch.
+      placeholder: "Correct: it surfaced Rule 4, which requires project posts to use the weekly showcase thread."
+    validations:
+      required: true
+
+  - type: textarea
+    id: improvement
+    attributes:
+      label: What should change?
+      description: If the verdict or rule evidence was incomplete, state the smallest useful correction.
+      placeholder: The verdict should mention that links are allowed only inside the weekly thread.
+
+  - type: textarea
+    id: redacted_output
+    attributes:
+      label: Optional redacted output
+      description: Paste only the relevant verdict/rule lines. Remove account data, cookies, tokens, local paths, and unrelated post/comment text.
+      render: shell
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety confirmation
+      options:
+        - label: I used only the read-only scout workflow and did not post, comment, vote, or message anyone for this test.
+          required: true
+        - label: I removed account names, cookies, tokens, browser-profile paths, and other private data from this public report.
+          required: true
