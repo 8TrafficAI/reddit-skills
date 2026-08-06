@@ -43,7 +43,7 @@ feedback, not completed independent runs.
 
 | skill | safe evaluation |
 |---|---|
-| `reddit-post` | `node scripts/rdtx.mjs submit testsub "Synthetic dry-run title" --text "Synthetic body for a local zero-write package check."` — never add `--yes` |
+| `reddit-post` | `node scripts/rdtx.mjs submit testsub "Synthetic dry-run title" --text "Synthetic body for a local zero-write package check."` — never add `--yes` to this rdtx command |
 | `reddit-seo` | `node scripts/rdtx.mjs read <public-reddit-permalink>` and report only the compact `visibility` fields |
 | `reddit-voice` | `node scripts/rdtx.mjs voice ClaudeCode --sample 8 --sort top --time month` and report only aggregate format fields |
 | `reddit-archive` | `node scripts/rdtx.mjs archive <public-post-permalink> --out <new-temp-folder> --comments 5 --no-media`; inspect the manifest locally and do not attach it |

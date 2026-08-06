@@ -15,7 +15,8 @@ body:
         not evidence.
 
         This evaluation must not create a Reddit post, comment, vote, message, follow, or
-        moderation action. `reddit-post` must remain a dry run: never add `--yes`.
+        moderation action. `reddit-post` must remain a dry run: never pass `--yes`
+        to the rdtx evaluation command. Installer flags do not change this boundary.
         `reddit-archive` may create local files from one public post; do not attach them.
 
   - type: dropdown
@@ -125,7 +126,7 @@ body:
       options:
         - label: My completion choice names the exact skill I independently installed and ran.
           required: true
-        - label: I did not use --yes or create a Reddit post, comment, vote, message, follow, or moderation action.
+        - label: I did not pass --yes to rdtx or create a Reddit post, comment, vote, message, follow, or moderation action.
           required: true
         - label: I used no Reddit content, or only public Reddit content, and did not attach archived content or local output files.
           required: true
