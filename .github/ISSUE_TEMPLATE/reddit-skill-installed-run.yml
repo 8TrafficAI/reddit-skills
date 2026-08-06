@@ -109,8 +109,8 @@ body:
     id: outcome
     attributes:
       label: One compact observed outcome
-      description: Report only the key dry-run, visibility, register, or archive fields needed to evaluate the skill.
-      placeholder: "passed=true; static.installed_skill=reddit-scout; network_guard_trips=0"
+      description: For a zero-input verifier selection, paste its complete one-line JSON stdout unchanged so the matching functional.reddit_* object, installed skill, guards, and aggregate pass remain reviewable. For a live/read-only selection, report only its documented key fields.
+      placeholder: 'Example path check: static.installed_skill=reddit-scout; functional.reddit_scout.example_only_rejected=true; guards.network_guard_trips=0; passed=true'
     validations:
       required: true
 

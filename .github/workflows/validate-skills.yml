@@ -154,8 +154,18 @@ jobs:
             by_id.dig('verdict', 'attributes', 'options') == expected_verdicts
 
           safety = Array(by_id.dig('safety', 'attributes', 'options'))
-          abort 'safety confirmation needs exactly two required checks' unless
-            safety.length == 2 && safety.all? { |option| option['required'] == true }
+          abort 'safety confirmation needs exactly three required checks' unless
+            safety.length == 3 && safety.all? { |option| option['required'] == true }
+          safety_text = safety.map { |option| option.fetch('label') }.join("\n")
+          %w[independent non-internal maintainer bot deduplication].each do |term|
+            abort "scout evidence integrity must mention #{term}" unless safety_text.include?(term)
+          end
+
+          intro = Array(form['body']).select { |item| item.is_a?(Hash) && item['type'] == 'markdown' }
+            .map { |item| item.dig('attributes', 'value') }.compact.join("\n")
+          abort 'scout report must be candidate evidence, not automatic proof' unless
+            intro.include?('may support verified organic-user evidence') &&
+            intro.include?('label alone is not sufficient')
 
           readme = File.read('README.md')
           abort 'README must link the scout form' unless
@@ -227,6 +237,16 @@ jobs:
           ]
           abort 'network-boundary choices changed' unless network.dig('attributes', 'options') == expected_network
           abort 'network boundary must require an explicit choice' if network.fetch('attributes').key?('default')
+
+          outcome_placeholder = by_id.dig('outcome', 'attributes', 'placeholder')
+          outcome_description = by_id.dig('outcome', 'attributes', 'description')
+          abort 'synthetic outcome must require complete stdout and named functional evidence' unless
+            outcome_description.include?('complete one-line JSON stdout unchanged') &&
+            outcome_description.include?('matching functional.reddit_* object')
+          abort 'synthetic outcome example must use nested named evidence paths' unless
+            outcome_placeholder.include?('static.installed_skill=reddit-scout') &&
+            outcome_placeholder.include?('functional.reddit_scout.') &&
+            outcome_placeholder.include?('guards.network_guard_trips=0')
 
           safety = Array(by_id.dig('safety', 'attributes', 'options'))
           abort 'all five safety confirmations must be required' unless

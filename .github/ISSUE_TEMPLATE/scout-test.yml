@@ -10,9 +10,10 @@ body:
         Thanks for testing `reddit-scout`. This report is public. Do not include cookies,
         tokens, account names, browser-profile paths, or private community content.
 
-        A report counts toward verified organic-user evidence only when you explicitly
-        confirm that you installed and ran the skill. Scores, stars, and inferred usage do
-        not count.
+        A completed report may support verified organic-user evidence only after the
+        maintainer confirms that the tester is independent and non-internal, deduplicates
+        the account, and checks the required fields. A completion choice or `tester-report`
+        label alone is not sufficient. Scores, stars, and inferred usage do not count.
 
   - type: dropdown
     id: completion
@@ -80,4 +81,6 @@ body:
         - label: I used only the read-only scout workflow and did not post, comment, vote, or message anyone for this test.
           required: true
         - label: I removed account names, cookies, tokens, browser-profile paths, and other private data from this public report.
+          required: true
+        - label: This is my own independent, non-internal run; I am not reporting a maintainer, team, bot, CI, copied, or simulated result, and I understand the report is still subject to deduplication.
           required: true
