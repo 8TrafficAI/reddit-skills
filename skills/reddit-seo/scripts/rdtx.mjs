@@ -664,25 +664,49 @@ async function cmdRequirements(argv) {
   await settle();
   await pace('read');
   const d = await evalInPage(`(async () => {
-    const g = async (u) => { const r = await __rf(u,{credentials:'include',headers:{'Accept':'application/json'}});
-                             return r.ok ? await r.json() : null; };
+    const g = async (u) => {
+      const r = await __rf(u,{credentials:'include',headers:{'Accept':'application/json'}});
+      let data = null;
+      try { data = await r.json(); } catch {}
+      return { status: r.status, ok: r.ok, data,
+        retry_after: r.headers.get('retry-after'),
+        rate_remaining: r.headers.get('x-ratelimit-remaining'),
+        rate_reset: r.headers.get('x-ratelimit-reset') };
+    };
     const about = await g('/r/${sub}/about.json?raw_json=1');
     const req   = await g('/api/v1/${sub}/post_requirements.json');
     const rules = await g('/r/${sub}/about/rules.json?raw_json=1');
     const flair = await g('/r/${sub}/api/link_flair_v2.json');
-    if (!about) return { status: 404 };
-    const a = about.data || {};
-    return { status: 200, subreddit: a.display_name, subscribers: a.subscribers,
-      over_18: a.over18, subreddit_type: a.subreddit_type,
-      submission_type: a.submission_type,
-      flair_required: req ? !!req.is_flair_required : null,
-      title_length: req ? [req.title_text_min_length, req.title_text_max_length] : null,
-      body_restriction: req ? req.body_restriction_policy : null,
-      domain_blacklist: req ? (req.domain_blacklist||[]).slice(0,10) : null,
-      flairs: Array.isArray(flair) ? flair.map(f=>f.text).filter(Boolean) : [],
-      rules: (rules && rules.rules || []).map(r => ({ short_name: r.short_name, kind: r.kind })) };
+    const endpoints = { about: about.status, post_requirements: req.status,
+      rules: rules.status, flair: flair.status };
+    const rate_limit = { retry_after: [about, req, rules, flair].map(x => x.retry_after).find(Boolean) || null,
+      remaining: [about, req, rules, flair].map(x => x.rate_remaining).find(Boolean) || null,
+      reset: [about, req, rules, flair].map(x => x.rate_reset).find(Boolean) || null };
+    if (![about, req, rules, flair].some(x => x.ok)) {
+      const missing = [about, req, rules, flair].every(x => x.status === 404);
+      return { status: missing ? 404 : 503, endpoints, rate_limit };
+    }
+    const a = (about.data && about.data.data) || {};
+    const q = req.ok ? req.data : null;
+    const rl = rules.ok ? rules.data : null;
+    const fl = flair.ok ? flair.data : null;
+    return { status: 200, partial: ![about, req, rules, flair].every(x => x.ok),
+      post_gate_complete: req.ok && rules.ok,
+      subreddit: a.display_name || ${JSON.stringify(sub)},
+      subscribers: a.subscribers ?? null,
+      over_18: a.over18 ?? null, subreddit_type: a.subreddit_type ?? null,
+      submission_type: a.submission_type ?? null,
+      flair_required: q ? !!q.is_flair_required : null,
+      title_length: q ? [q.title_text_min_length, q.title_text_max_length] : null,
+      body_restriction: q ? q.body_restriction_policy : null,
+      domain_blacklist: q ? (q.domain_blacklist||[]).slice(0,10) : null,
+      flairs: Array.isArray(fl) ? fl.map(f=>f.text).filter(Boolean) : [],
+      rules: (rl && rl.rules || []).map(r => ({ short_name: r.short_name,
+        description: r.description || '', violation_reason: r.violation_reason || '', kind: r.kind })),
+      endpoints, rate_limit };
   })()`);
-  if (d.status !== 200) { out({ ok: false, error: 'subreddit_not_found', subreddit: sub }); process.exit(EXIT.FAILED); }
+  if (d.status === 404) { out({ ok: false, error: 'subreddit_not_found', subreddit: sub, endpoints: d.endpoints, rate_limit: d.rate_limit }); process.exit(EXIT.FAILED); }
+  if (d.status !== 200) { out({ ok: false, error: 'requirements_unavailable', subreddit: sub, endpoints: d.endpoints, rate_limit: d.rate_limit }); process.exit(EXIT.FAILED); }
   out({ ok: true, ...d });
 }
 
@@ -699,6 +723,14 @@ async function cmdScout(argv) {
   const limit = Number(argv.limit ?? 8);
   const time = argv.time || 'year';
   const minSubs = Number(argv['min-subs'] ?? 1000);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+    out({ ok: false, error: 'invalid_limit', hint: '--limit must be an integer from 1 to 20' });
+    process.exit(EXIT.USAGE);
+  }
+  // Rule and post-requirement checks cost several Reddit requests per candidate. Scanning far
+  // beyond the requested result count burns the authenticated session's read budget and can make
+  // the required pre-post gate fail with HTTP 429 immediately afterwards.
+  const scanLimit = Math.min(12, Math.max(4, limit));
 
   await navigate('https://www.reddit.com/');
   await settle();
@@ -720,7 +752,8 @@ async function cmdScout(argv) {
         score: p.score, comments: p.num_comments, permalink: p.permalink,
         age_days: Math.round((Date.now()/1000 - p.created_utc)/86400) });
     }
-    return { status: 200, total: ch.length, subs: Object.values(bySub).sort((a,b)=>b.hits-a.hits).slice(0, 18) };
+    return { status: 200, total: ch.length,
+      subs: Object.values(bySub).sort((a,b)=>b.hits-a.hits).slice(0, ${scanLimit}) };
   })()`);
 
   if (found.status !== 200) { out({ ok: false, error: 'search_failed', status: found.status }); process.exit(EXIT.FAILED); }

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reddit-skills",
+  "version": "0.1.0",
+  "description": "Portable Agent Skills for Reddit research, posting, visibility, community voice, and archival workflows.",
+  "author": {
+    "name": "L4A AI",
+    "url": "https://github.com/L4A-ai"
+  },
+  "homepage": "https://github.com/L4A-ai/reddit-skills",
+  "repository": "https://github.com/L4A-ai/reddit-skills",
+  "license": "MIT",
+  "keywords": [
+    "reddit",
+    "agent-skills",
+    "research",
+    "publishing",
+    "archive"
+  ]
+}
