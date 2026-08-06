@@ -61,10 +61,12 @@ removed_by_category: "automod_filtered"   →   null
 is_robot_indexable:  false                →   true
 ```
 
-Nothing about the post changed; a human approved it. Before that moment no crawler could see it.
-This skill reports that state — `live`, `automod_filtered`, `not_indexable`, `removed` — and checks
-a subreddit's flair and rule gates *before* you post, which is where most visibility is actually
-lost.
+Nothing about the post changed; a human approved it. Before that moment Reddit explicitly marked
+it ineligible for robot indexing. This skill reports that state — `live`, `automod_filtered`,
+`not_indexable`, `removed` — and checks a subreddit's flair and rule gates *before* you post, which
+is where most visibility is actually lost.
+
+![HTTP 200 versus live robot-indexable visibility](media/proof-visibility-v2.png)
 
 ### `reddit-scout` — where can you actually post?
 
