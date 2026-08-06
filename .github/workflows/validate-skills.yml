@@ -45,8 +45,13 @@ jobs:
               *) echo "::error::$required_path escapes the plugin root"; exit 1 ;;
             esac
           done
+          if [ -e .codex-plugin ] || [ -L .codex-plugin ]; then
+            echo "::error::.codex-plugin is not part of the portable Agent Plugins v1 layout"
+            exit 1
+          fi
           # Agent Plugins v1 allows symlinks only when their resolved targets remain inside the
           # plugin root. Check every shipped path, not only the fixed discovery entrypoints.
+          tracked_skill_count=0
           while IFS= read -r -d '' package_path; do
             if ! resolved=$(realpath "$package_path"); then
               echo "::error::$package_path does not resolve to a package path"
@@ -56,7 +61,17 @@ jobs:
               "$plugin_root"|"$plugin_root"/*) ;;
               *) echo "::error::$package_path escapes the plugin root"; exit 1 ;;
             esac
+            case "$package_path" in
+              SKILL.md|*/SKILL.md)
+                if [[ ! "$package_path" =~ ^skills/[^/]+/SKILL\.md$ ]]; then
+                  echo "::error::$package_path is not a direct-child Agent Plugins skill manifest"
+                  exit 1
+                fi
+                tracked_skill_count=$((tracked_skill_count + 1))
+                ;;
+            esac
           done < <(git ls-files -z)
+          [ "$tracked_skill_count" -gt 0 ] || { echo "::error::no tracked skills/*/SKILL.md files"; exit 1; }
           test -f plugin.json
           test -d skills
           test ! -e mcp.json || { echo "::error::mcp.json requires Agent Plugins MCP validation"; exit 1; }
@@ -209,6 +224,7 @@ jobs:
                 exit 1
               }
             done
+            "$RUNNER_TEMP/skills-ref/bin/skills-ref" validate "$installed"
             node --check "$installed/scripts/rdtx.mjs"
             (cd "$installed" && node scripts/rdtx.mjs --help) | grep -q "rdtx submit" || {
               echo "::error::installed $skill_name CLI does not expose its own surface"
