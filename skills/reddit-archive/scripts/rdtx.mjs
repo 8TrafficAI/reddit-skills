@@ -24,7 +24,7 @@ import { evaluateScoutCandidate } from './scout-ranking.mjs';
 
 const execFileAsync = promisify(execFile);
 
-const STATE_DIR = join(homedir(), '.rdtx');
+const STATE_DIR = process.env.RDTX_STATE_DIR || join(homedir(), '.rdtx');
 const AUDIT_LOG = join(STATE_DIR, 'audit.jsonl');
 const CDP_PORT = process.env.RDTX_CDP_PORT || '9223';
 const AB = process.env.RDTX_AGENT_BROWSER || 'agent-browser';
@@ -201,10 +201,27 @@ async function cmdSubmit(argv) {
   const kind = argv.url ? 'link' : 'self';
   const plan = { action: 'submit', subreddit: sub, title, kind, text: argv.text || null, url: argv.url || null };
 
+  let flairId = argv['flair-id'] || null;
+  if (argv.flair) plan.flair = argv.flair;
+  if (flairId) plan.flair_id = flairId;
+
+  // A dry run is deliberately local. Remote flair and post-requirement checks are
+  // part of execution because both require a browser-backed Reddit request.
+  if (!argv.yes) {
+    plan.remote_checks = { flair_resolution: 'not_run', post_requirements: 'not_run' };
+    audit({ ...plan, executed: false, reason: 'dry-run' });
+    out({
+      ok: true,
+      dry_run: true,
+      plan,
+      note: 'Nothing was posted. No Reddit request was made. Re-run with --yes to execute.',
+    });
+    return process.exit(EXIT.DRYRUN);
+  }
+
   // Most large subreddits set is_flair_required, and Reddit rejects the submit with a
   // SUBMIT_VALIDATION_FLAIR_REQUIRED error rather than posting an unflaired thread. Resolve the
   // flair up front so a missing one fails here with the available choices, not after the write.
-  let flairId = argv['flair-id'] || null;
   if (!flairId && argv.flair) {
     const found = await evalInPage(`(async () => {
       const r = await __rf('/r/${sub}/api/link_flair_v2.json',{credentials:'include',headers:{'Accept':'application/json'}});
@@ -237,12 +254,6 @@ async function cmdSubmit(argv) {
     process.exit(EXIT.USAGE);
   }
   plan.flair_required = !!req.flair_required;
-
-  if (!argv.yes) {
-    audit({ ...plan, executed: false, reason: 'dry-run' });
-    out({ ok: true, dry_run: true, plan, note: 'Nothing was posted. Re-run with --yes to execute.' });
-    return process.exit(EXIT.DRYRUN);
-  }
 
   const auth = await getCsrf();
   if (!auth.name) {

@@ -33,6 +33,26 @@ After the run, submit the three requested fields through the
 It separates completed runs from failed attempts and asks for one concrete rule match or mismatch.
 Never include cookies, tokens, account names, or a browser-profile path.
 
+### Independently test one other skill
+
+Each evaluation below performs **zero Reddit writes**. Install one named skill, run only
+its listed dry-run or read-only command, and submit a
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+The form makes the exact skill and completion state explicit; install-only and failed attempts are
+feedback, not completed independent runs.
+
+| skill | safe evaluation |
+|---|---|
+| `reddit-post` | `node scripts/rdtx.mjs submit testsub "Synthetic dry-run title" --text "Synthetic body for a local zero-write package check."` — never add `--yes` |
+| `reddit-seo` | `node scripts/rdtx.mjs read <public-reddit-permalink>` and report only the compact `visibility` fields |
+| `reddit-voice` | `node scripts/rdtx.mjs voice ClaudeCode --sample 8 --sort top --time month` and report only aggregate format fields |
+| `reddit-archive` | `node scripts/rdtx.mjs archive <public-post-permalink> --out <new-temp-folder> --comments 5 --no-media`; inspect the manifest locally and do not attach it |
+
+The three read-only Reddit evaluations require the normal human-launched, logged-in Chrome setup.
+The `reddit-post` dry run is local and reports `dry_run: true`, both remote checks as `not_run`,
+and `No Reddit request was made`. Reports must include the exit code and sanitized stderr, and omit
+source text, account details, credentials, and local paths.
+
 ## The skills
 
 ### `reddit-post` — write and verify

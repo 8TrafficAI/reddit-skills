@@ -41,6 +41,7 @@ body:
       label: Scout verdict
       description: Select the verdict shown by the skill.
       options:
+        - NOT RECOMMENDED — community topic mismatch
         - no explicit promotion restriction
         - allowed with conditions
         - DO NOT POST — promotion banned
@@ -51,9 +52,9 @@ body:
   - type: textarea
     id: rule_check
     attributes:
-      label: One rule that was correct or wrong
-      description: Compare the output with the subreddit's current public rules and identify one concrete match or mismatch.
-      placeholder: "Correct: it surfaced Rule 4, which requires project posts to use the weekly showcase thread."
+      label: One rule or topical-fit signal that was correct or wrong
+      description: Compare the output with current public rules and community metadata, then identify one concrete match or mismatch.
+      placeholder: "Correct: its public description is about gaming, so one incidental API post did not make the community a campaign target."
     validations:
       required: true
 

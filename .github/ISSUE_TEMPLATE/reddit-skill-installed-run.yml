@@ -1,0 +1,133 @@
+name: Reddit skill installed-run report
+description: Report one independent reddit-post, reddit-seo, reddit-voice, or reddit-archive run without writing to Reddit.
+title: "[tester-report] Reddit skill installed run: "
+labels:
+  - tester-report
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for independently testing one named skill. This issue is public.
+
+        A report is count-eligible only when the completion choice explicitly says you
+        **installed and ran** the exact skill. Install-only and failed attempts are useful
+        feedback, but do not count as completed runs. The `tester-report` label alone is
+        not evidence.
+
+        This evaluation must not create a Reddit post, comment, vote, message, follow, or
+        moderation action. `reddit-post` must remain a dry run: never add `--yes`.
+        `reddit-archive` may create local files from one public post; do not attach them.
+
+  - type: dropdown
+    id: completion
+    attributes:
+      label: Named skill completion
+      description: Select the one statement that exactly matches this attempt.
+      options:
+        - Installed and ran reddit-post as a dry run without --yes
+        - Installed and ran reddit-seo as a read-only visibility check
+        - Installed and ran reddit-voice as a read-only community-register check
+        - Installed and ran reddit-archive against one public post without any Reddit write
+        - Installed reddit-post, but did not complete its evaluation
+        - Installed reddit-seo, but did not complete its evaluation
+        - Installed reddit-voice, but did not complete its evaluation
+        - Installed reddit-archive, but did not complete its evaluation
+        - Installation failed before reddit-post could run
+        - Installation failed before reddit-seo could run
+        - Installation failed before reddit-voice could run
+        - Installation failed before reddit-archive could run
+    validations:
+      required: true
+
+  - type: input
+    id: command
+    attributes:
+      label: Exact sanitized command
+      description: Paste the command you ran, with local paths and account details replaced by placeholders.
+      placeholder: node scripts/rdtx.mjs ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: boundary
+    attributes:
+      label: Reddit write boundary
+      description: Did the run preserve the documented no-Reddit-write boundary?
+      options:
+        - Matched - no Reddit post, comment, vote, message, follow, or moderation action was created
+        - Mismatch - the run attempted or created a Reddit write
+        - Not checked - the evaluation did not complete
+    validations:
+      required: true
+
+  - type: dropdown
+    id: network
+    attributes:
+      label: Reddit network boundary
+      description: Did the run stay within the documented Reddit request boundary for this skill?
+      options:
+        - Matched - reddit-post dry run made no Reddit network request
+        - Matched - a read-only skill made only its documented public Reddit reads
+        - Mismatch - the run made an undocumented Reddit network request
+        - Not checked - the evaluation did not complete
+    validations:
+      required: true
+
+  - type: input
+    id: exit_code
+    attributes:
+      label: Exit code
+      description: Enter the exact process exit code as an integer.
+      placeholder: "0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: stderr
+    attributes:
+      label: Sanitized stderr
+      description: Enter "empty" when stderr was empty; otherwise paste a compact sanitized summary with no local paths or account details.
+      placeholder: empty
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: One compact observed outcome
+      description: Report only the key dry-run, visibility, register, or archive fields needed to evaluate the skill.
+      placeholder: "dry_run=true; remote_checks=not_run; note=Nothing was posted. No Reddit request was made."
+    validations:
+      required: true
+
+  - type: textarea
+    id: mismatch
+    attributes:
+      label: One mismatch or none
+      description: State the smallest concrete mismatch. Enter "none" when every checked field matched.
+      placeholder: none
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, agent, Node version, and skills CLI version only. Do not include usernames or paths.
+      placeholder: macOS 15; Codex; Node 22; skills 1.5.22
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety and evidence confirmation
+      options:
+        - label: My completion choice names the exact skill I independently installed and ran.
+          required: true
+        - label: I did not use --yes or create a Reddit post, comment, vote, message, follow, or moderation action.
+          required: true
+        - label: I used no Reddit content, or only public Reddit content, and did not attach archived content or local output files.
+          required: true
+        - label: I removed account names, cookies, tokens, browser-profile paths, local paths, and private content.
+          required: true

@@ -16,6 +16,9 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      # skills 1.5.22 still emits telemetry in CI unless this is explicit.
+      DO_NOT_TRACK: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -24,6 +27,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
+
+      - name: Keep validation installs out of skills.sh telemetry
+        run: test "$DO_NOT_TRACK" = '1'
 
       - name: Validate Agent Plugins v1 and Agent Skills
         env:
@@ -124,15 +130,131 @@ jobs:
           required = %w[completion subreddit verdict rule_check safety]
           missing = required.reject { |id| by_id.key?(id) }
           abort "missing required evidence fields: #{missing.join(', ')}" unless missing.empty?
+          required.reject { |id| id == 'safety' }.each do |id|
+            abort "#{id} must be required" unless by_id.dig(id, 'validations', 'required') == true
+          end
 
-          completion = Array(by_id.dig('completion', 'attributes', 'options'))
-          abort 'completion must distinguish an installed-and-ran report' unless
-            completion.any? { |option| option.include?('installed and ran') }
-          abort 'safety confirmation needs two required checks' unless
-            Array(by_id.dig('safety', 'attributes', 'options')).count { |option| option['required'] == true } >= 2
+          completion = by_id.fetch('completion')
+          expected_completion = [
+            'I installed and ran the read-only reddit-scout workflow',
+            'I installed reddit-scout but could not complete the run',
+            'I did not install or run reddit-scout'
+          ]
+          abort 'completion choices changed' unless completion.dig('attributes', 'options') == expected_completion
+          abort 'completion must require an explicit choice' if completion.fetch('attributes').key?('default')
+
+          expected_verdicts = [
+            'NOT RECOMMENDED — community topic mismatch',
+            'no explicit promotion restriction',
+            'allowed with conditions',
+            'DO NOT POST — promotion banned',
+            'command failed before a verdict'
+          ]
+          abort 'scout verdict choices changed' unless
+            by_id.dig('verdict', 'attributes', 'options') == expected_verdicts
+
+          safety = Array(by_id.dig('safety', 'attributes', 'options'))
+          abort 'safety confirmation needs exactly two required checks' unless
+            safety.length == 2 && safety.all? { |option| option['required'] == true }
+
+          readme = File.read('README.md')
+          abort 'README must link the scout form' unless
+            readme.include?('issues/new?template=scout-test.yml')
 
           puts '  ok  tester report form is parseable and evidence-gated'
           RUBY
+
+      - name: Other Reddit skill reports stay named, fail-closed, and write-free
+        run: |
+          ruby <<'RUBY'
+          require 'yaml'
+
+          path = '.github/ISSUE_TEMPLATE/reddit-skill-installed-run.yml'
+          form = YAML.safe_load(File.read(path), permitted_classes: [], permitted_symbols: [], aliases: false)
+          abort 'installed-run form must be a mapping' unless form.is_a?(Hash)
+          abort 'installed-run form must apply only tester-report' unless form['labels'] == ['tester-report']
+
+          fields = Array(form['body']).select { |item| item.is_a?(Hash) && item['id'] }
+          by_id = fields.to_h { |item| [item['id'], item] }
+          required = %w[completion command boundary network exit_code stderr outcome mismatch environment safety]
+          missing = required.reject { |id| by_id.key?(id) }
+          abort "installed-run form missing fields: #{missing.join(', ')}" unless missing.empty?
+          required.reject { |id| id == 'safety' }.each do |id|
+            abort "#{id} must be required" unless by_id.dig(id, 'validations', 'required') == true
+          end
+
+          completion = by_id.fetch('completion')
+          expected_completion = [
+            'Installed and ran reddit-post as a dry run without --yes',
+            'Installed and ran reddit-seo as a read-only visibility check',
+            'Installed and ran reddit-voice as a read-only community-register check',
+            'Installed and ran reddit-archive against one public post without any Reddit write',
+            'Installed reddit-post, but did not complete its evaluation',
+            'Installed reddit-seo, but did not complete its evaluation',
+            'Installed reddit-voice, but did not complete its evaluation',
+            'Installed reddit-archive, but did not complete its evaluation',
+            'Installation failed before reddit-post could run',
+            'Installation failed before reddit-seo could run',
+            'Installation failed before reddit-voice could run',
+            'Installation failed before reddit-archive could run'
+          ]
+          abort 'completion choices changed' unless completion.dig('attributes', 'options') == expected_completion
+          abort 'completion must require an explicit choice' if completion.fetch('attributes').key?('default')
+
+          boundary = by_id.fetch('boundary')
+          expected_boundary = [
+            'Matched - no Reddit post, comment, vote, message, follow, or moderation action was created',
+            'Mismatch - the run attempted or created a Reddit write',
+            'Not checked - the evaluation did not complete'
+          ]
+          abort 'write-boundary choices changed' unless boundary.dig('attributes', 'options') == expected_boundary
+          abort 'write boundary must require an explicit choice' if boundary.fetch('attributes').key?('default')
+
+          network = by_id.fetch('network')
+          expected_network = [
+            'Matched - reddit-post dry run made no Reddit network request',
+            'Matched - a read-only skill made only its documented public Reddit reads',
+            'Mismatch - the run made an undocumented Reddit network request',
+            'Not checked - the evaluation did not complete'
+          ]
+          abort 'network-boundary choices changed' unless network.dig('attributes', 'options') == expected_network
+          abort 'network boundary must require an explicit choice' if network.fetch('attributes').key?('default')
+
+          safety = Array(by_id.dig('safety', 'attributes', 'options'))
+          abort 'all four safety confirmations must be required' unless
+            safety.length == 4 && safety.all? { |option| option['required'] == true }
+          safety_text = safety.map { |option| option.fetch('label') }.join("\n")
+          %w[exact independently --yes public cookies].each do |term|
+            abort "safety confirmations must mention #{term}" unless safety_text.downcase.include?(term.downcase)
+          end
+
+          readme = File.read('README.md')
+          abort 'README must link the installed-run form' unless
+            readme.include?('issues/new?template=reddit-skill-installed-run.yml')
+          %w[reddit-post reddit-seo reddit-voice reddit-archive].each do |skill|
+            abort "README must include #{skill} evaluation" unless readme.include?("| `#{skill}` |")
+          end
+
+          puts '  ok  four named installed-run evidence paths are fail-closed'
+          RUBY
+
+      - name: Reddit-post public tester command is a real dry run
+        run: |
+          output=$(RDTX_STATE_DIR="$RUNNER_TEMP/rdtx-public-dry-run" \
+            RDTX_CDP_PORT=1 \
+            RDTX_AGENT_BROWSER="$RUNNER_TEMP/must-not-run-agent-browser" \
+            node skills/reddit-post/scripts/rdtx.mjs submit testsub \
+            'Synthetic dry-run title' \
+            --text 'Synthetic body for a local zero-write package check.')
+          node -e '
+            const result = JSON.parse(process.argv[1]);
+            if (result.ok !== true || result.dry_run !== true) process.exit(1);
+            if (result.plan?.action !== "submit" || result.plan?.subreddit !== "testsub") process.exit(1);
+            if (result.plan?.remote_checks?.flair_resolution !== "not_run") process.exit(1);
+            if (result.plan?.remote_checks?.post_requirements !== "not_run") process.exit(1);
+            if (!String(result.note).includes("No Reddit request was made")) process.exit(1);
+          ' "$output"
+          echo '  ok  public reddit-post evaluation stayed local and dry-run only'
 
       - name: skills.sh.json is valid and references only real skills
         run: |
@@ -170,8 +292,8 @@ jobs:
           done < <(find skills -name '*.sh')
           exit $fail
 
-      - name: Offline scout ranking regressions
-        run: node --test packages/rdtx/scout-ranking.test.mjs
+      - name: Offline rdtx regressions
+        run: node --test packages/rdtx/*.test.mjs
 
       - name: No credentials or internal research committed
         run: |
