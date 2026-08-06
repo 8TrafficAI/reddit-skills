@@ -170,6 +170,9 @@ jobs:
           done < <(find skills -name '*.sh')
           exit $fail
 
+      - name: Offline scout ranking regressions
+        run: node --test packages/rdtx/scout-ranking.test.mjs
+
       - name: No credentials or internal research committed
         run: |
           fail=0
@@ -218,7 +221,7 @@ jobs:
           for skill_dir in repo/skills/*; do
             skill_name=$(basename "$skill_dir")
             installed=".claude/skills/$skill_name"
-            for f in SKILL.md scripts/rdtx.mjs references/browser-session.md; do
+            for f in SKILL.md scripts/rdtx.mjs scripts/scout-ranking.mjs references/browser-session.md; do
               [ -f "$installed/$f" ] || {
                 echo "::error::installed $skill_name is missing $f"
                 exit 1

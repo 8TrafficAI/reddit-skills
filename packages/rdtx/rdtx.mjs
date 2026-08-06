@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import { appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { evaluateScoutCandidate } from './scout-ranking.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -770,7 +771,9 @@ async function cmdScout(argv) {
       if (!a) return { status: 404 };
       const d = a.data || {};
       const rules = (rl && rl.rules || []).map(x => ({ name: x.short_name || '', desc: (x.description||'').slice(0,400) }));
-      return { status: 200, subscribers: d.subscribers, active: d.accounts_active,
+      return { status: 200, display_name: d.display_name || ${JSON.stringify(cand.sub)},
+        title: d.title || '', public_description: (d.public_description || '').slice(0,1000),
+        subscribers: d.subscribers, active: d.accounts_active,
         over_18: d.over18, type: d.subreddit_type, submission_type: d.submission_type,
         flair_required: rq ? !!rq.is_flair_required : null,
         rules: rules.map(r => r.name),
@@ -780,34 +783,49 @@ async function cmdScout(argv) {
     })()`);
     if (meta.status !== 200 || (meta.subscribers ?? 0) < minSubs) continue;
 
-    // Transparent components — relevance from search share, engagement from real activity,
-    // and a hard gate on whether promotion is permitted at all.
+    // Search share says where matching posts happened to land; it does not prove that the
+    // community itself is about the query. Keep topical fit and posting permission as separate,
+    // auditable gates so an incidental keyword hit cannot become a recommendation.
     const relevance = Math.min(1, cand.hits / Math.max(1, found.subs[0].hits));
     const engagement = Math.min(1, (cand.comment_sum / Math.max(1, cand.hits)) / 40);
     const reach = Math.min(1, Math.log10(Math.max(10, meta.subscribers)) / 7);
     const permitted = meta.bans_promo ? 0 : (meta.promo_rules.length ? 0.55 : 1);
-    const score = Math.round(100 * (0.35*relevance + 0.2*engagement + 0.15*reach) * (permitted || 0.01));
+    const evaluation = evaluateScoutCandidate({
+      query,
+      metadata: { display_name: meta.display_name, title: meta.title,
+        public_description: meta.public_description },
+      examples: cand.examples,
+      searchHits: cand.hits,
+      components: { relevance, engagement, reach, permitted },
+      bansPromo: meta.bans_promo,
+      promoRules: meta.promo_rules,
+    });
 
     results.push({
-      subreddit: cand.sub, score,
-      verdict: meta.bans_promo ? 'DO NOT POST — promotion banned'
-             : meta.promo_rules.length ? 'allowed with conditions — read the rules'
-             : 'no explicit promotion restriction',
+      subreddit: cand.sub, score: evaluation.score, verdict: evaluation.verdict,
+      recommended: evaluation.recommended,
       subscribers: meta.subscribers, search_hits: cand.hits,
       avg_comments: Math.round(cand.comment_sum / Math.max(1, cand.hits)),
       flair_required: meta.flair_required,
       promo_rules: meta.promo_rules, bans_promo: meta.bans_promo,
+      topical_fit: evaluation.topicalFit,
       components: { relevance: +relevance.toFixed(2), engagement: +engagement.toFixed(2),
-                    reach: +reach.toFixed(2), permitted },
+                    reach: +reach.toFixed(2), permitted,
+                    topical_fit: evaluation.topicalFit.score },
       examples: cand.examples,
     });
   }
 
   results.sort((a, b) => b.score - a.score);
+  // Backward compatibility: `postable` keeps its original rule-permitted/non-banned meaning.
+  // Campaign selection must use `recommended_count` and each result's `recommended` flag.
   const postable = results.filter((r) => !r.bans_promo);
+  const recommended = results.filter((r) => r.recommended);
+  const notRecommended = results.filter((r) => !r.bans_promo && !r.recommended);
   out({ ok: true, query, time_window: time, subreddits_examined: results.length,
         postable: postable.length, banned: results.length - postable.length,
-        note: 'Scores rank candidates; they do not grant permission. Read promo_rules before posting, and post distinct content per subreddit — identical cross-posts are the pattern spam filters look for.',
+        recommended_count: recommended.length, not_recommended: notRecommended.length,
+        note: '`postable` retains its rule-permitted/non-banned meaning for compatibility; campaign targets require recommended=true. Topical fit comes from community metadata, while example evidence is supporting-only. Read promo_rules before posting, and post distinct content per subreddit.',
         results: results.slice(0, limit) });
 }
 
@@ -969,7 +987,8 @@ const table = {
 
 if (!cmd || cmd === '--help' || cmd === '-h' || !table[cmd]) {
   process.stdout.write(HELP);
-  process.exit(cmd && !table[cmd] ? EXIT.USAGE : EXIT.OK);
+  const helpRequested = !cmd || cmd === '--help' || cmd === '-h';
+  process.exit(helpRequested ? EXIT.OK : EXIT.USAGE);
 }
 
 table[cmd](argv).catch((e) => {

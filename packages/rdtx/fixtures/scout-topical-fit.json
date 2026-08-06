@@ -1,0 +1,202 @@
+{
+  "query": "TikTok Content Posting API dry run developer tool",
+  "candidates": [
+    {
+      "subreddit": "BestofRedditorUpdates",
+      "metadata": {
+        "display_name": "BestofRedditorUpdates",
+        "title": "BestofRedditorUpdates",
+        "public_description": "What happened to people who ask reddit for advice or help? Read the best updates by redditors and find out what happened after their original post."
+      },
+      "examples": [
+        { "title": "AITA For Laughing About a Pretend Allergy?" },
+        { "title": "I found concerning things on my daughter's phone; how to talk to her?" }
+      ],
+      "search_hits": 3,
+      "components": { "relevance": 0.6, "engagement": 1, "reach": 0.94, "permitted": 1 },
+      "bans_promo": false,
+      "promo_rules": [],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "NOT RECOMMENDED — community topic mismatch"
+    },
+    {
+      "subreddit": "gaming",
+      "metadata": {
+        "display_name": "gaming",
+        "title": "r/gaming",
+        "public_description": "The Number One Gaming forum on the Internet."
+      },
+      "examples": [
+        { "title": "Games on Steam can no longer be updated with NSFW content post-launch" },
+        { "title": "Roughly half of id Software has been laid off" }
+      ],
+      "search_hits": 5,
+      "components": { "relevance": 1, "engagement": 1, "reach": 1, "permitted": 0.55 },
+      "bans_promo": false,
+      "promo_rules": ["Excessive self-promotion"],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "NOT RECOMMENDED — community topic mismatch"
+    },
+    {
+      "subreddit": "pcmasterrace",
+      "metadata": {
+        "display_name": "pcmasterrace",
+        "title": "PC Master Race - PCMR: A place where all enthusiasts of PC, PC gaming and PC technology are welcome!",
+        "public_description": "All PC-related content is welcome, including build help and tech support. Join us in celebrating PC software, hardware and gaming."
+      },
+      "examples": [
+        { "title": "Games on Steam can no longer be updated with NSFW content post-launch" },
+        { "title": "What Valve did for Linux is ridiculously outstanding" }
+      ],
+      "search_hits": 3,
+      "components": { "relevance": 0.6, "engagement": 1, "reach": 1, "permitted": 0.55 },
+      "bans_promo": false,
+      "promo_rules": ["No referral or affiliate links"],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "NOT RECOMMENDED — community topic mismatch"
+    },
+    {
+      "subreddit": "wow",
+      "metadata": {
+        "display_name": "wow",
+        "title": "World of Warcraft",
+        "public_description": "World of Warcraft on Reddit!"
+      },
+      "examples": [
+        { "title": "GM Death Touch - Megathread" },
+        { "title": "We can no longer trust any unlogged high end run is legit" }
+      ],
+      "search_hits": 3,
+      "components": { "relevance": 0.6, "engagement": 1, "reach": 0.93, "permitted": 0.55 },
+      "bans_promo": false,
+      "promo_rules": ["No Spam or Excessive Self-Promotion"],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "NOT RECOMMENDED — community topic mismatch"
+    },
+    {
+      "subreddit": "n8nbusinessautomation",
+      "metadata": {
+        "display_name": "n8nbusinessautomation",
+        "title": "openclaw_automations",
+        "public_description": "Lets discuss everything relating to business automations with n8n, AI agents and more."
+      },
+      "examples": [
+        { "title": "I never run out of content to post anymore" }
+      ],
+      "search_hits": 3,
+      "components": { "relevance": 0.6, "engagement": 1, "reach": 0.62, "permitted": 0.55 },
+      "bans_promo": false,
+      "promo_rules": ["Community rules"],
+      "expected_fit": 1,
+      "expected_score": 28,
+      "expected_recommended": true,
+      "expected_verdict": "allowed with conditions — read the rules"
+    },
+    {
+      "subreddit": "vibecoding",
+      "metadata": {
+        "display_name": "vibecoding",
+        "title": "vibecoding",
+        "public_description": "fully give in to the vibes. forget that the code even exists."
+      },
+      "examples": [
+        { "title": "How I vibecode a stamp cut app and got acquired" },
+        { "title": "Made a trailer for my 100% vibe coded game" }
+      ],
+      "search_hits": 2,
+      "components": { "relevance": 0.4, "engagement": 1, "reach": 0.79, "permitted": 0.55 },
+      "bans_promo": false,
+      "promo_rules": ["No shilling"],
+      "expected_fit": 1,
+      "expected_score": 25,
+      "expected_recommended": true,
+      "expected_verdict": "allowed with conditions — read the rules"
+    },
+    {
+      "subreddit": "HilariaBaldwin",
+      "metadata": {
+        "display_name": "HilariaBaldwin",
+        "title": "HilariaBaldwin",
+        "public_description": "Discussion of all things Hilaria Baldwin, Alec Baldwin's wife. Rachel Dolezal walked so Hilaria could run."
+      },
+      "examples": [
+        { "title": "TikTok used to suggest I buy promotion" },
+        { "title": "TikTok has hidden recent posts from public view" }
+      ],
+      "search_hits": 2,
+      "components": { "relevance": 0.4, "engagement": 1, "reach": 0.68, "permitted": 0.55 },
+      "bans_promo": false,
+      "promo_rules": ["No spam"],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "NOT RECOMMENDED — community topic mismatch",
+      "expect_example_only_term": "tiktok"
+    },
+    {
+      "subreddit": "TheBlackFriday",
+      "metadata": {
+        "display_name": "TheBlackFriday",
+        "title": "Black Friday 2025",
+        "public_description": "The destination for Black Friday deals, sales, ad scans, and exclusive coupon codes."
+      },
+      "examples": [
+        { "title": "I compiled 80+ Black Friday deals: AI, hosting, SEO and marketing tools" }
+      ],
+      "search_hits": 1,
+      "components": { "relevance": 0.2, "engagement": 0.25, "reach": 0.54, "permitted": 1 },
+      "bans_promo": false,
+      "promo_rules": [],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "NOT RECOMMENDED — community topic mismatch"
+    },
+    {
+      "subreddit": "pcgaming",
+      "metadata": {
+        "display_name": "pcgaming",
+        "title": "PC Gaming",
+        "public_description": "PC Gaming: Reddit's top community for PC news and discussion."
+      },
+      "examples": [
+        { "title": "Larian CEO responds to generative AI backlash" }
+      ],
+      "search_hits": 2,
+      "components": { "relevance": 0.4, "engagement": 1, "reach": 0.94, "permitted": 0 },
+      "bans_promo": true,
+      "promo_rules": ["No Advertisements"],
+      "expected_fit": 0,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "DO NOT POST — promotion banned"
+    },
+    {
+      "subreddit": "n8n",
+      "metadata": {
+        "display_name": "n8n",
+        "title": "n8n: Powerfully Easy Automation",
+        "public_description": "n8n is an extendable workflow automation tool with visible source code, custom functions, logic and apps."
+      },
+      "examples": [
+        { "title": "Automate and publish video ad campaigns with AI" }
+      ],
+      "search_hits": 1,
+      "components": { "relevance": 0.2, "engagement": 0.15, "reach": 0.77, "permitted": 0 },
+      "bans_promo": true,
+      "promo_rules": ["No Self-Promotion or Advertising"],
+      "expected_fit": 1,
+      "expected_score": 0,
+      "expected_recommended": false,
+      "expected_verdict": "DO NOT POST — promotion banned"
+    }
+  ]
+}
