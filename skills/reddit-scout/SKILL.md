@@ -24,6 +24,19 @@ viable at all.
 node scripts/rdtx.mjs scout "claude code agent skills" --limit 10 --time year
 ```
 
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It feeds fabricated candidates through
+the production ranking contract to confirm that metadata opens the topical gate, example-only hits
+do not, and an explicit promotion ban wins. It also checks the shared runtime without Chrome or a
+Reddit request. A pass does not prove any current subreddit is relevant or permits promotion; live
+rules still require the read-only workflow below.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_scout` for this
+skill's evidence.
+
+Live scouting requires Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile;
+see `references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
+
 ## What comes back
 
 ```

@@ -14,11 +14,14 @@ for d in "$ROOT"/skills/*/; do
   name="$(basename "$d")"
   mkdir -p "$d/scripts" "$d/references"
   cp "$HERE/rdtx.mjs"            "$d/scripts/rdtx.mjs"
+  cp "$HERE/rdtx-contracts.mjs"  "$d/scripts/rdtx-contracts.mjs"
   cp "$HERE/scout-ranking.mjs"   "$d/scripts/scout-ranking.mjs"
+  cp "$HERE/verify-synthetic.mjs" "$d/scripts/verify-synthetic.mjs"
   cp "$HERE/image-post.mjs"      "$d/scripts/image-post.mjs"
   cp "$HERE/cdp-upload.mjs"      "$d/scripts/cdp-upload.mjs"
   cp "$HERE/browser-session.md"  "$d/references/browser-session.md"
   chmod +x "$d/scripts/rdtx.mjs"
+  chmod +x "$d/scripts/verify-synthetic.mjs"
   echo "  synced -> skills/$name"
 done
 

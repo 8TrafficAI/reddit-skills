@@ -89,7 +89,7 @@ backstop than a half-written adapter.
 
 - **Coverage, not quality.** It proves each command returns plausible output; it does not score
   output usefulness, token cost, or agent success rate.
-- **No skill eval.** Whether `skills/reddit-post/SKILL.md` improves an agent's success versus no
+- **No skill eval.** Whether this installed skill's `SKILL.md` improves an agent's success versus no
   skill is still unmeasured — that needs with-skill vs baseline runs.
 - **One account, one IP, one session.** Nothing here says how any of this behaves at volume, and
   it is not evidence about multi-account operation.

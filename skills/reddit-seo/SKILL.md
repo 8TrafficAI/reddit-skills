@@ -24,6 +24,18 @@ non-indexable. The write returns HTTP 200. The post still loads when you open it
 This skill measures that difference. It does not write content and does not do keyword research —
 it tells you whether content you already have can be seen.
 
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It passes four fabricated moderation
+shapes through the production visibility classifier and checks `live`, `automod_filtered`,
+`not_indexable`, and `removed` without Chrome or Reddit. A pass proves classification behavior
+only; it says nothing about the current state of a real permalink.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_seo` for this
+skill's evidence.
+
+Live checks require Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile; see
+`references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
+
 ## The signal that matters
 
 Two fields expose that state:

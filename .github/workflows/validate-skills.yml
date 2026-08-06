@@ -297,6 +297,47 @@ jobs:
       - name: Offline rdtx regressions
         run: node --test packages/rdtx/*.test.mjs
 
+      - name: Five-skill synthetic proof is deterministic, attributed, and documented
+        run: |
+          test -f media/reddit-five-contract-proof.svg
+          test -f media/reddit-five-contract-proof.png
+          for skill in reddit-archive reddit-post reddit-scout reddit-seo reddit-voice; do
+            first="$RUNNER_TEMP/$skill-proof.json"
+            second="$RUNNER_TEMP/$skill-proof-repeat.json"
+            stderr="$RUNNER_TEMP/$skill-proof.stderr"
+            (cd "skills/$skill" && node scripts/verify-synthetic.mjs) > "$first" 2> "$stderr"
+            (cd "skills/$skill" && node scripts/verify-synthetic.mjs) > "$second"
+            test ! -s "$stderr"
+            test "$(wc -l < "$first" | tr -d ' ')" = 1
+            cmp "$first" "$second"
+            node - "$skill" "$first" <<'NODE'
+          const fs = require('node:fs');
+          const [skill, proofPath] = process.argv.slice(2);
+          const raw = fs.readFileSync(proofPath, 'utf8');
+          const proof = JSON.parse(raw);
+          if (proof.passed !== true || proof.static.installed_skill !== skill) process.exit(1);
+          if (proof.static.manifest_name_matches_directory !== true) process.exit(1);
+          if (proof.guards.credential_env_exposed !== false) process.exit(1);
+          if (proof.guards.network_guard_armed !== true) process.exit(1);
+          if (proof.guards.network_guard_scope !== 'verifier_and_dry_run') process.exit(1);
+          if (proof.guards.network_guard_trips !== 0) process.exit(1);
+          if (proof.guards.agent_browser_guard_trips !== 0) process.exit(1);
+          if (proof.functional.reddit_post.audit_executed_entries !== 0) process.exit(1);
+          if (proof.temporary_state_removed !== true) process.exit(1);
+          if (/synthetic-source-canary|"\/(?:Users|home|tmp)\//iu.test(raw)) process.exit(1);
+          NODE
+          done
+          expected=$(python3 - <<'PY'
+          from pathlib import Path
+          text = Path('README.md').read_text()
+          marker = 'Expected stdout for the `reddit-scout` installed copy (one line):\n\n```json\n'
+          print(text.split(marker, 1)[1].split('\n```', 1)[0])
+          PY
+          )
+          actual=$(cat "$RUNNER_TEMP/reddit-scout-proof.json")
+          test "$actual" = "$expected"
+          echo '  ok  all five installed copies emitted their exact zero-input proof'
+
       - name: No credentials or internal research committed
         run: |
           fail=0
@@ -345,7 +386,8 @@ jobs:
           for skill_dir in repo/skills/*; do
             skill_name=$(basename "$skill_dir")
             installed=".claude/skills/$skill_name"
-            for f in SKILL.md scripts/rdtx.mjs scripts/scout-ranking.mjs references/browser-session.md; do
+            for f in SKILL.md scripts/rdtx.mjs scripts/rdtx-contracts.mjs \
+              scripts/scout-ranking.mjs scripts/verify-synthetic.mjs references/browser-session.md; do
               [ -f "$installed/$f" ] || {
                 echo "::error::installed $skill_name is missing $f"
                 exit 1
@@ -357,5 +399,15 @@ jobs:
               echo "::error::installed $skill_name CLI does not expose its own surface"
               exit 1
             }
+            proof=$(cd "$installed" && node scripts/verify-synthetic.mjs)
+            node -e '
+              const [skill, raw] = process.argv.slice(1);
+              const result = JSON.parse(raw);
+              if (result.passed !== true || result.static.installed_skill !== skill) process.exit(1);
+              if (result.guards.credential_env_exposed !== false) process.exit(1);
+              if (result.guards.network_guard_scope !== "verifier_and_dry_run") process.exit(1);
+              if (result.guards.network_guard_trips !== 0) process.exit(1);
+              if (result.functional.reddit_post.audit_executed_entries !== 0) process.exit(1);
+            ' "$skill_name" "$proof"
             echo "  ok  installed and self-contained: $skill_name"
           done

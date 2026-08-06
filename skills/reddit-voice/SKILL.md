@@ -25,6 +25,19 @@ match.
 node scripts/rdtx.mjs voice ai_agents --sample 20 --sort top --time month
 ```
 
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It sends fabricated posts and comments
+through the production aggregation contract, confirms that post and comment registers remain
+separate, and proves the verifier does not emit its source-text canary. It makes no Reddit request.
+A pass proves aggregate behavior only; it does not evaluate a live community or the quality of a
+draft written from real samples.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_voice` for this
+skill's evidence.
+
+Live sampling requires Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile;
+see `references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
+
 ## What comes back, and why each number matters
 
 | signal | what it tells you |

@@ -48,13 +48,13 @@ CDP browsers" — that conclusion was wrong, caused by not waiting.
 **3. `uh=` modhash is still live in 2026.**
 `/api/me.json` returns a 50-character `modhash` for an authenticated session, and
 `POST /api/submit` / `POST /api/comment` with `uh=<modhash>` both succeeded. This resolves the
-open question flagged as highest-risk in `experiments/2026-07-30-reddit-cli-skill-research.md`.
+open question previously flagged as highest-risk in an internal pre-release research note.
 Note the account also carries a `csrf_token` cookie, so Reddit appears to accept both schemes;
 `uh=` is the one verified working.
 
 ## Session lifetime — why exported cookies rot
 
-The cookie file at `creds/highlandevil-reddit-cookie.json` had:
+A previously exported cookie snapshot had:
 
 | cookie | state at test time |
 |---|---|

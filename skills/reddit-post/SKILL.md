@@ -37,6 +37,9 @@ so there's no auth protocol to reimplement or keep in sync.
 
 ## Setup, once
 
+Live commands require Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile;
+see `references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
+
 ```bash
 node scripts/rdtx.mjs launch    # Chrome with a debug port, no automation flags
 node scripts/rdtx.mjs login     # the human logs in by hand
@@ -45,6 +48,16 @@ node scripts/rdtx.mjs doctor    # cdp / challenge / login, reported separately
 
 `rdtx` never handles the password. `doctor` reports each layer independently, so a failure tells
 you which one broke.
+
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It starts the production `submit` CLI
+without `--yes`, checks the real temporary audit entry and both `remote_checks`, and arms guards
+that fail if the CLI tries to reach a network or `agent-browser`. It also exercises the other
+shared Reddit contracts with fabricated fixtures. A pass proves the local dry-run boundary only;
+it does not authorize or prove a real Reddit write.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_post` for this
+skill's evidence.
 
 ## Commands
 

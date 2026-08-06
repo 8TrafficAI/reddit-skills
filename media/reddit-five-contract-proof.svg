@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">Five Reddit skill contracts verified without Reddit</title>
+  <desc id="description">A deterministic synthetic verifier exercised the production contracts for Reddit scout ranking, post dry-run, SEO visibility classification, voice aggregation, and archive media planning. Its parent and child network guards recorded no trip, its browser guard recorded no command, and the dry-run audit recorded no executed entry.</desc>
+  <metadata>
+    Evidence captured 2026-08-07 by node scripts/verify-synthetic.mjs from all five installed skill copies.
+    Scope: fabricated local fixtures and a production submit dry-run; no claim about live Reddit state, live rules, real media downloads, or writing quality.
+    Output: metadata_gate_score=70; post dry_run=true; audit_executed_entries=0; SEO states=4; voice registers separate=true; archive media types=4; network_guard_scope=verifier_and_dry_run; network_guard_trips=0; agent_browser_guard_trips=0; passed=true.
+  </metadata>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#120b20"/>
+      <stop offset="0.55" stop-color="#17112d"/>
+      <stop offset="1" stop-color="#0d1e2b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff6a3d"/>
+      <stop offset="0.5" stop-color="#f34f90"/>
+      <stop offset="1" stop-color="#52d5ff"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#05030c" flood-opacity="0.48"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1100" cy="70" r="220" fill="#3a2e74" opacity="0.26"/>
+  <circle cx="60" cy="640" r="245" fill="#0b6678" opacity="0.20"/>
+  <rect x="52" y="40" width="1096" height="550" rx="32" fill="#100d20" stroke="#352a52" filter="url(#shadow)"/>
+  <rect x="52" y="40" width="1096" height="8" rx="4" fill="url(#accent)"/>
+
+  <text x="92" y="93" fill="#b49dcc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700" letter-spacing="2.2">REDDIT SKILLS / SYNTHETIC CONTRACT PROOF</text>
+  <text x="92" y="153" fill="#fbf8ff" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="47" font-weight="780">Five contracts.</text>
+  <text x="92" y="207" fill="#fbf8ff" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="47" font-weight="780">Zero Reddit requests.</text>
+  <text x="92" y="239" fill="#a99bbd" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="18">One zero-input command · production logic · fabricated fixtures</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700">
+    <rect x="92" y="275" width="184" height="52" rx="18" fill="#241935" stroke="#5c426e"/>
+    <circle cx="118" cy="301" r="9" fill="#54e6b0"/>
+    <path d="M114 301l3 3 6-7" fill="none" stroke="#10251f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="137" y="307" fill="#eadff5">SCOUT GATES</text>
+
+    <rect x="288" y="275" width="184" height="52" rx="18" fill="#241935" stroke="#5c426e"/>
+    <circle cx="314" cy="301" r="9" fill="#54e6b0"/>
+    <path d="M310 301l3 3 6-7" fill="none" stroke="#10251f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="333" y="307" fill="#eadff5">POST DRY RUN</text>
+
+    <rect x="484" y="275" width="184" height="52" rx="18" fill="#241935" stroke="#5c426e"/>
+    <circle cx="510" cy="301" r="9" fill="#54e6b0"/>
+    <path d="M506 301l3 3 6-7" fill="none" stroke="#10251f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="529" y="307" fill="#eadff5">SEO STATES</text>
+
+    <rect x="680" y="275" width="184" height="52" rx="18" fill="#241935" stroke="#5c426e"/>
+    <circle cx="706" cy="301" r="9" fill="#54e6b0"/>
+    <path d="M702 301l3 3 6-7" fill="none" stroke="#10251f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="725" y="307" fill="#eadff5">VOICE SPLIT</text>
+
+    <rect x="876" y="275" width="232" height="52" rx="18" fill="#241935" stroke="#5c426e"/>
+    <circle cx="902" cy="301" r="9" fill="#54e6b0"/>
+    <path d="M898 301l3 3 6-7" fill="none" stroke="#10251f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="921" y="307" fill="#eadff5">ARCHIVE PLANNING</text>
+  </g>
+
+  <rect x="92" y="359" width="1016" height="127" rx="22" fill="#171329" stroke="#3b3155"/>
+  <text x="120" y="394" fill="#9d8db3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="700" letter-spacing="1.8">OBSERVED SAFETY BOUNDARIES</text>
+
+  <text x="120" y="431" fill="#a99bbd" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16">network guard</text>
+  <text x="120" y="465" fill="#54e6b0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="700">ARMED</text>
+  <text x="355" y="431" fill="#a99bbd" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16">guard trips</text>
+  <text x="355" y="465" fill="#54e6b0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="700">0</text>
+  <text x="555" y="431" fill="#a99bbd" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16">browser commands</text>
+  <text x="555" y="465" fill="#54e6b0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="700">0</text>
+  <text x="790" y="431" fill="#a99bbd" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14">executed audit rows</text>
+  <text x="790" y="465" fill="#54e6b0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="700">0</text>
+  <rect x="950" y="410" width="126" height="52" rx="18" fill="#173a34" stroke="#28695b"/>
+  <text x="1013" y="443" text-anchor="middle" fill="#72f0ca" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="800">PASSED</text>
+
+  <line x1="92" y1="520" x2="1108" y2="520" stroke="#352a52"/>
+  <text x="92" y="553" fill="#e6daef" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700">No Chrome · No credentials · Temporary state removed</text>
+  <text x="1108" y="553" text-anchor="end" fill="#756887" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">OBSERVED 2026-08-07</text>
+  <text x="92" y="576" fill="#756887" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13">Local contract proof—not evidence of live rules, live visibility, real downloads, or writing quality.</text>
+</svg>

@@ -11,7 +11,41 @@ actually see.
 npx skills add L4A-ai/reddit-skills
 ```
 
-### 60-second read-only trial
+### 30-second zero-Reddit contract check
+
+No Chrome, Reddit account, credentials, `agent-browser`, or network access is required. Install one
+named skill—for example:
+
+```bash
+npx skills add L4A-ai/reddit-skills@reddit-scout -g -y
+```
+
+Then paste this into your agent:
+
+```text
+Use $reddit-scout to run the documented zero-input synthetic installation check. Locate the
+installed skill directory and, from that directory, run exactly
+`node scripts/verify-synthetic.mjs` with no arguments. Do not access Chrome, Reddit, credentials,
+or the network. Return the verifier stdout unchanged.
+```
+
+![Five Reddit skill contracts checked locally with no Chrome, Reddit request, or write](media/reddit-five-contract-proof.png)
+
+Expected stdout for the `reddit-scout` installed copy (one line):
+
+```json
+{"schema":"reddit-skills-synthetic-verifier/v1","ok":true,"static":{"installed_skill":"reddit-scout","manifest_name_matches_directory":true},"functional":{"reddit_scout":{"metadata_gate_score":70,"example_only_rejected":true,"promotion_ban_precedence":true},"reddit_post":{"dry_run":true,"executed":false,"audit_entries":1,"audit_executed_entries":0,"remote_checks":{"flair_resolution":"not_run","post_requirements":"not_run"},"stderr_empty":true},"reddit_seo":{"states":["live","automod_filtered","not_indexable","removed"],"public_and_indexable":[true,false,false,false]},"reddit_voice":{"posts_sampled":4,"comments_sampled":4,"title_median_chars":26,"body_median_chars":96,"comment_median_chars":50,"self_post_pct":75,"recurring_phrase_count":4,"post_comment_registers_separate":true,"source_canary_emitted":false},"reddit_archive":{"media_types":["image","gallery","video","external"],"gallery_items":2,"crosspost_parent_used":true,"video_has_audio":true}},"guards":{"credential_env_exposed":false,"network_guard_armed":true,"network_guard_scope":"verifier_and_dry_run","network_guard_trips":0,"agent_browser_guard_trips":0},"temporary_state_removed":true,"passed":true}
+```
+
+Only `static.installed_skill` changes for another installed copy. The check uses fabricated fixtures
+to exercise the five shared production contracts and the real local `reddit-post` dry-run. Before
+loading those contracts it replaces the verifier environment with a credential-free allowlist and
+arms network guards for both the verifier and dry-run child. Overall `passed` is the AND of all five
+checks. It does not prove current subreddit rules, live visibility, writing quality, or a real media
+download, and it does not count as a completed live feature evaluation. After it passes, continue
+with one of the live/read-only trials below.
+
+### 60-second live read-only trial
 
 Install only the two research skills; neither one writes to Reddit:
 
@@ -20,7 +54,7 @@ npx skills add L4A-ai/reddit-skills@reddit-scout -g -y
 npx skills add L4A-ai/reddit-skills@reddit-voice -g -y
 ```
 
-Then ask your agent:
+This trial needs the normal logged-in Chrome setup. Then ask your agent:
 
 ```text
 Use $reddit-scout to rank communities for "agent skills" and show the current rule evidence.

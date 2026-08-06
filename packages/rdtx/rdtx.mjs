@@ -21,6 +21,7 @@ import { appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateScoutCandidate } from './scout-ranking.mjs';
+import { describeVisibility, planMedia, summarizeVoice } from './rdtx-contracts.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -399,26 +400,6 @@ async function cmdComment(argv) {
   process.exit(EXIT.FAILED);
 }
 
-/**
- * Turn Reddit's moderation fields into a straight answer about whether a post is actually
- * public. This exists because a write can return 200, read back fine, and still be invisible:
- * AutoMod filtering leaves the post reachable by direct link while `is_robot_indexable` is
- * false, so it earns no search or AI-answer visibility until a human mod approves it. Anyone
- * posting for reach needs to see that distinction rather than trusting the 200.
- */
-function describeVisibility(p) {
-  if (p.banned_at_utc) return { state: 'removed', public: false, indexable: false,
-    detail: 'removed by a moderator or the spam filter' };
-  if (p.removed_by_category === 'automod_filtered') return { state: 'automod_filtered', public: false,
-    indexable: p.is_robot_indexable === true,
-    detail: 'held in the mod queue by AutoMod — reachable by direct link, but not indexable and not in public listings until a mod approves it' };
-  if (p.removed_by_category) return { state: p.removed_by_category, public: false, indexable: false,
-    detail: `removed: ${p.removed_by_category}` };
-  if (p.is_robot_indexable === false) return { state: 'not_indexable', public: true, indexable: false,
-    detail: 'live but flagged non-indexable — no search or AI-answer visibility' };
-  return { state: 'live', public: true, indexable: p.is_robot_indexable !== false, detail: 'publicly visible and indexable' };
-}
-
 async function cmdRead(argv) {
   await ensureOrigin();
   const target = argv._[0];
@@ -492,30 +473,6 @@ async function downloadFile(url, dest) {
   const { createHash } = await import('node:crypto');
   return { ok: true, status: r.status, url, bytes: buf.length,
            sha256: createHash('sha256').update(buf).digest('hex').slice(0, 16) };
-}
-
-/** Classify a post's media and return concrete download jobs. */
-function planMedia(p) {
-  const jobs = [];
-  // A crosspost carries no media of its own — the parent holds it.
-  const src = p.crosspost_parent_list?.length ? p.crosspost_parent_list[0] : p;
-  if (src.is_gallery && src.gallery_data?.items) {
-    src.gallery_data.items.forEach((it, i) => {
-      const m = src.media_metadata?.[it.media_id];
-      const u = m?.s?.u || m?.s?.gif;
-      if (u) jobs.push({ type: 'gallery', idx: i + 1, url: u, caption: it.caption || null,
-                         ext: (m.m || 'image/jpeg').split('/')[1].replace('jpg', 'jpeg') });
-    });
-  } else if (src.is_video && src.secure_media?.reddit_video) {
-    jobs.push({ type: 'video', url: `https://www.reddit.com${src.permalink}`,
-                duration: src.secure_media.reddit_video.duration,
-                has_audio: src.secure_media.reddit_video.has_audio });
-  } else if (/i\.redd\.it/.test(src.url || '') || src.post_hint === 'image') {
-    jobs.push({ type: 'image', url: src.url, ext: (src.url.split('.').pop() || 'jpg').split('?')[0] });
-  } else if (src.url && !/reddit\.com/.test(src.url)) {
-    jobs.push({ type: 'external', url: src.url });
-  }
-  return { jobs, crossposted_from: p.crosspost_parent_list?.length ? src.permalink : null };
 }
 
 async function cmdArchive(argv) {
@@ -886,54 +843,8 @@ async function cmdVoice(argv) {
     comments.push(...c.items);
   }
 
-  const titles = data.posts.map((p) => p.title);
-  const bodies = data.posts.filter((p) => p.is_self && p.body.length > 40).map((p) => p.body);
-  const words = (s) => s.toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [];
-  const STOP = new Set('the and for you your that this with have has are was but not from what all can will just like get about how why when who out one more some there their they them then than into out its it\'s i\'m i\'ve don\'t doesn\'t'.split(/\s+/));
-
-  // Distinctive vocabulary and recurring bigrams — the closest programmatic proxy for the
-  // shared references and running jokes a regular would recognise.
-  const freq = {}; const bigrams = {};
-  for (const t of [...titles, ...bodies, ...comments.map((c) => c.body)]) {
-    const w = words(t).filter((x) => !STOP.has(x));
-    w.forEach((x) => { freq[x] = (freq[x] || 0) + 1; });
-    for (let i = 0; i < w.length - 1; i++) { const b = `${w[i]} ${w[i+1]}`; bigrams[b] = (bigrams[b] || 0) + 1; }
-  }
-  const top = (o, k) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k).map(([t, c]) => ({ t, c }));
-  const pct = (arr, f) => Math.round(100 * arr.filter(f).length / Math.max(1, arr.length));
-  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length/2)] : 0; };
-
-  out({ ok: true, subreddit: sub, sort, time, sampled: data.posts.length,
-    title_shape: {
-      median_chars: med(titles.map((t) => t.length)),
-      pct_question: pct(titles, (t) => t.trim().endsWith('?')),
-      pct_first_person: pct(titles, (t) => /\b(I|I'm|I've|my|we|our)\b/i.test(t)),
-      pct_all_lowercase: pct(titles, (t) => t === t.toLowerCase()),
-      pct_has_number: pct(titles, (t) => /\d/.test(t)),
-      pct_colon_or_dash: pct(titles, (t) => /[:—–-]/.test(t)),
-    },
-    body_shape: {
-      self_post_pct: pct(data.posts, (p) => p.is_self),
-      median_chars: med(bodies.map((b) => b.length)),
-      pct_code_block: pct(bodies, (b) => /```|\n {4}\S/.test(b)),
-      pct_headers: pct(bodies, (b) => /^#{1,4}\s/m.test(b)),
-      pct_bold: pct(bodies, (b) => /\*\*/.test(b)),
-      pct_bullets: pct(bodies, (b) => /^[-*]\s/m.test(b)),
-      pct_links: pct(bodies, (b) => /https?:\/\//.test(b)),
-    },
-    comment_shape: {
-      sampled: comments.length,
-      median_chars: med(comments.map((c) => c.body.length)),
-      pct_under_200: pct(comments, (c) => c.body.length < 200),
-    },
-    distinctive_words: top(freq, 25),
-    recurring_phrases: top(bigrams, 18).filter((b) => b.c > 1),
-    flairs_used: top(data.posts.reduce((a, p) => (p.flair && (a[p.flair] = (a[p.flair]||0)+1), a), {}), 8),
-    samples: {
-      titles: data.posts.slice(0, 14).map((p) => ({ score: p.score, title: p.title })),
-      openings: bodies.slice(0, 8).map((b) => b.slice(0, 240).replace(/\s+/g, ' ')),
-      comments: comments.sort((a, b) => b.score - a.score).slice(0, 10),
-    },
+  const summary = summarizeVoice(data.posts, comments);
+  out({ ok: true, subreddit: sub, sort, time, sampled: data.posts.length, ...summary,
     note: 'Measurements only. Read the samples and write in that register — do not compute an average and imitate it.' });
 }
 
