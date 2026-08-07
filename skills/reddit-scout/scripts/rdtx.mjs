@@ -20,10 +20,12 @@ import { promisify } from 'node:util';
 import { appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { evaluateScoutCandidate } from './scout-ranking.mjs';
+import { describeVisibility, planMedia, summarizeVoice } from './rdtx-contracts.mjs';
 
 const execFileAsync = promisify(execFile);
 
-const STATE_DIR = join(homedir(), '.rdtx');
+const STATE_DIR = process.env.RDTX_STATE_DIR || join(homedir(), '.rdtx');
 const AUDIT_LOG = join(STATE_DIR, 'audit.jsonl');
 const CDP_PORT = process.env.RDTX_CDP_PORT || '9223';
 const AB = process.env.RDTX_AGENT_BROWSER || 'agent-browser';
@@ -200,10 +202,27 @@ async function cmdSubmit(argv) {
   const kind = argv.url ? 'link' : 'self';
   const plan = { action: 'submit', subreddit: sub, title, kind, text: argv.text || null, url: argv.url || null };
 
+  let flairId = argv['flair-id'] || null;
+  if (argv.flair) plan.flair = argv.flair;
+  if (flairId) plan.flair_id = flairId;
+
+  // A dry run is deliberately local. Remote flair and post-requirement checks are
+  // part of execution because both require a browser-backed Reddit request.
+  if (!argv.yes) {
+    plan.remote_checks = { flair_resolution: 'not_run', post_requirements: 'not_run' };
+    audit({ ...plan, executed: false, reason: 'dry-run' });
+    out({
+      ok: true,
+      dry_run: true,
+      plan,
+      note: 'Nothing was posted. No Reddit request was made. Re-run with --yes to execute.',
+    });
+    return process.exit(EXIT.DRYRUN);
+  }
+
   // Most large subreddits set is_flair_required, and Reddit rejects the submit with a
   // SUBMIT_VALIDATION_FLAIR_REQUIRED error rather than posting an unflaired thread. Resolve the
   // flair up front so a missing one fails here with the available choices, not after the write.
-  let flairId = argv['flair-id'] || null;
   if (!flairId && argv.flair) {
     const found = await evalInPage(`(async () => {
       const r = await __rf('/r/${sub}/api/link_flair_v2.json',{credentials:'include',headers:{'Accept':'application/json'}});
@@ -236,12 +255,6 @@ async function cmdSubmit(argv) {
     process.exit(EXIT.USAGE);
   }
   plan.flair_required = !!req.flair_required;
-
-  if (!argv.yes) {
-    audit({ ...plan, executed: false, reason: 'dry-run' });
-    out({ ok: true, dry_run: true, plan, note: 'Nothing was posted. Re-run with --yes to execute.' });
-    return process.exit(EXIT.DRYRUN);
-  }
 
   const auth = await getCsrf();
   if (!auth.name) {
@@ -387,26 +400,6 @@ async function cmdComment(argv) {
   process.exit(EXIT.FAILED);
 }
 
-/**
- * Turn Reddit's moderation fields into a straight answer about whether a post is actually
- * public. This exists because a write can return 200, read back fine, and still be invisible:
- * AutoMod filtering leaves the post reachable by direct link while `is_robot_indexable` is
- * false, so it earns no search or AI-answer visibility until a human mod approves it. Anyone
- * posting for reach needs to see that distinction rather than trusting the 200.
- */
-function describeVisibility(p) {
-  if (p.banned_at_utc) return { state: 'removed', public: false, indexable: false,
-    detail: 'removed by a moderator or the spam filter' };
-  if (p.removed_by_category === 'automod_filtered') return { state: 'automod_filtered', public: false,
-    indexable: p.is_robot_indexable === true,
-    detail: 'held in the mod queue by AutoMod — reachable by direct link, but not indexable and not in public listings until a mod approves it' };
-  if (p.removed_by_category) return { state: p.removed_by_category, public: false, indexable: false,
-    detail: `removed: ${p.removed_by_category}` };
-  if (p.is_robot_indexable === false) return { state: 'not_indexable', public: true, indexable: false,
-    detail: 'live but flagged non-indexable — no search or AI-answer visibility' };
-  return { state: 'live', public: true, indexable: p.is_robot_indexable !== false, detail: 'publicly visible and indexable' };
-}
-
 async function cmdRead(argv) {
   await ensureOrigin();
   const target = argv._[0];
@@ -480,30 +473,6 @@ async function downloadFile(url, dest) {
   const { createHash } = await import('node:crypto');
   return { ok: true, status: r.status, url, bytes: buf.length,
            sha256: createHash('sha256').update(buf).digest('hex').slice(0, 16) };
-}
-
-/** Classify a post's media and return concrete download jobs. */
-function planMedia(p) {
-  const jobs = [];
-  // A crosspost carries no media of its own — the parent holds it.
-  const src = p.crosspost_parent_list?.length ? p.crosspost_parent_list[0] : p;
-  if (src.is_gallery && src.gallery_data?.items) {
-    src.gallery_data.items.forEach((it, i) => {
-      const m = src.media_metadata?.[it.media_id];
-      const u = m?.s?.u || m?.s?.gif;
-      if (u) jobs.push({ type: 'gallery', idx: i + 1, url: u, caption: it.caption || null,
-                         ext: (m.m || 'image/jpeg').split('/')[1].replace('jpg', 'jpeg') });
-    });
-  } else if (src.is_video && src.secure_media?.reddit_video) {
-    jobs.push({ type: 'video', url: `https://www.reddit.com${src.permalink}`,
-                duration: src.secure_media.reddit_video.duration,
-                has_audio: src.secure_media.reddit_video.has_audio });
-  } else if (/i\.redd\.it/.test(src.url || '') || src.post_hint === 'image') {
-    jobs.push({ type: 'image', url: src.url, ext: (src.url.split('.').pop() || 'jpg').split('?')[0] });
-  } else if (src.url && !/reddit\.com/.test(src.url)) {
-    jobs.push({ type: 'external', url: src.url });
-  }
-  return { jobs, crossposted_from: p.crosspost_parent_list?.length ? src.permalink : null };
 }
 
 async function cmdArchive(argv) {
@@ -664,25 +633,49 @@ async function cmdRequirements(argv) {
   await settle();
   await pace('read');
   const d = await evalInPage(`(async () => {
-    const g = async (u) => { const r = await __rf(u,{credentials:'include',headers:{'Accept':'application/json'}});
-                             return r.ok ? await r.json() : null; };
+    const g = async (u) => {
+      const r = await __rf(u,{credentials:'include',headers:{'Accept':'application/json'}});
+      let data = null;
+      try { data = await r.json(); } catch {}
+      return { status: r.status, ok: r.ok, data,
+        retry_after: r.headers.get('retry-after'),
+        rate_remaining: r.headers.get('x-ratelimit-remaining'),
+        rate_reset: r.headers.get('x-ratelimit-reset') };
+    };
     const about = await g('/r/${sub}/about.json?raw_json=1');
     const req   = await g('/api/v1/${sub}/post_requirements.json');
     const rules = await g('/r/${sub}/about/rules.json?raw_json=1');
     const flair = await g('/r/${sub}/api/link_flair_v2.json');
-    if (!about) return { status: 404 };
-    const a = about.data || {};
-    return { status: 200, subreddit: a.display_name, subscribers: a.subscribers,
-      over_18: a.over18, subreddit_type: a.subreddit_type,
-      submission_type: a.submission_type,
-      flair_required: req ? !!req.is_flair_required : null,
-      title_length: req ? [req.title_text_min_length, req.title_text_max_length] : null,
-      body_restriction: req ? req.body_restriction_policy : null,
-      domain_blacklist: req ? (req.domain_blacklist||[]).slice(0,10) : null,
-      flairs: Array.isArray(flair) ? flair.map(f=>f.text).filter(Boolean) : [],
-      rules: (rules && rules.rules || []).map(r => ({ short_name: r.short_name, kind: r.kind })) };
+    const endpoints = { about: about.status, post_requirements: req.status,
+      rules: rules.status, flair: flair.status };
+    const rate_limit = { retry_after: [about, req, rules, flair].map(x => x.retry_after).find(Boolean) || null,
+      remaining: [about, req, rules, flair].map(x => x.rate_remaining).find(Boolean) || null,
+      reset: [about, req, rules, flair].map(x => x.rate_reset).find(Boolean) || null };
+    if (![about, req, rules, flair].some(x => x.ok)) {
+      const missing = [about, req, rules, flair].every(x => x.status === 404);
+      return { status: missing ? 404 : 503, endpoints, rate_limit };
+    }
+    const a = (about.data && about.data.data) || {};
+    const q = req.ok ? req.data : null;
+    const rl = rules.ok ? rules.data : null;
+    const fl = flair.ok ? flair.data : null;
+    return { status: 200, partial: ![about, req, rules, flair].every(x => x.ok),
+      post_gate_complete: req.ok && rules.ok,
+      subreddit: a.display_name || ${JSON.stringify(sub)},
+      subscribers: a.subscribers ?? null,
+      over_18: a.over18 ?? null, subreddit_type: a.subreddit_type ?? null,
+      submission_type: a.submission_type ?? null,
+      flair_required: q ? !!q.is_flair_required : null,
+      title_length: q ? [q.title_text_min_length, q.title_text_max_length] : null,
+      body_restriction: q ? q.body_restriction_policy : null,
+      domain_blacklist: q ? (q.domain_blacklist||[]).slice(0,10) : null,
+      flairs: Array.isArray(fl) ? fl.map(f=>f.text).filter(Boolean) : [],
+      rules: (rl && rl.rules || []).map(r => ({ short_name: r.short_name,
+        description: r.description || '', violation_reason: r.violation_reason || '', kind: r.kind })),
+      endpoints, rate_limit };
   })()`);
-  if (d.status !== 200) { out({ ok: false, error: 'subreddit_not_found', subreddit: sub }); process.exit(EXIT.FAILED); }
+  if (d.status === 404) { out({ ok: false, error: 'subreddit_not_found', subreddit: sub, endpoints: d.endpoints, rate_limit: d.rate_limit }); process.exit(EXIT.FAILED); }
+  if (d.status !== 200) { out({ ok: false, error: 'requirements_unavailable', subreddit: sub, endpoints: d.endpoints, rate_limit: d.rate_limit }); process.exit(EXIT.FAILED); }
   out({ ok: true, ...d });
 }
 
@@ -699,6 +692,14 @@ async function cmdScout(argv) {
   const limit = Number(argv.limit ?? 8);
   const time = argv.time || 'year';
   const minSubs = Number(argv['min-subs'] ?? 1000);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+    out({ ok: false, error: 'invalid_limit', hint: '--limit must be an integer from 1 to 20' });
+    process.exit(EXIT.USAGE);
+  }
+  // Rule and post-requirement checks cost several Reddit requests per candidate. Scanning far
+  // beyond the requested result count burns the authenticated session's read budget and can make
+  // the required pre-post gate fail with HTTP 429 immediately afterwards.
+  const scanLimit = Math.min(12, Math.max(4, limit));
 
   await navigate('https://www.reddit.com/');
   await settle();
@@ -720,7 +721,8 @@ async function cmdScout(argv) {
         score: p.score, comments: p.num_comments, permalink: p.permalink,
         age_days: Math.round((Date.now()/1000 - p.created_utc)/86400) });
     }
-    return { status: 200, total: ch.length, subs: Object.values(bySub).sort((a,b)=>b.hits-a.hits).slice(0, 18) };
+    return { status: 200, total: ch.length,
+      subs: Object.values(bySub).sort((a,b)=>b.hits-a.hits).slice(0, ${scanLimit}) };
   })()`);
 
   if (found.status !== 200) { out({ ok: false, error: 'search_failed', status: found.status }); process.exit(EXIT.FAILED); }
@@ -737,7 +739,9 @@ async function cmdScout(argv) {
       if (!a) return { status: 404 };
       const d = a.data || {};
       const rules = (rl && rl.rules || []).map(x => ({ name: x.short_name || '', desc: (x.description||'').slice(0,400) }));
-      return { status: 200, subscribers: d.subscribers, active: d.accounts_active,
+      return { status: 200, display_name: d.display_name || ${JSON.stringify(cand.sub)},
+        title: d.title || '', public_description: (d.public_description || '').slice(0,1000),
+        subscribers: d.subscribers, active: d.accounts_active,
         over_18: d.over18, type: d.subreddit_type, submission_type: d.submission_type,
         flair_required: rq ? !!rq.is_flair_required : null,
         rules: rules.map(r => r.name),
@@ -747,34 +751,49 @@ async function cmdScout(argv) {
     })()`);
     if (meta.status !== 200 || (meta.subscribers ?? 0) < minSubs) continue;
 
-    // Transparent components — relevance from search share, engagement from real activity,
-    // and a hard gate on whether promotion is permitted at all.
+    // Search share says where matching posts happened to land; it does not prove that the
+    // community itself is about the query. Keep topical fit and posting permission as separate,
+    // auditable gates so an incidental keyword hit cannot become a recommendation.
     const relevance = Math.min(1, cand.hits / Math.max(1, found.subs[0].hits));
     const engagement = Math.min(1, (cand.comment_sum / Math.max(1, cand.hits)) / 40);
     const reach = Math.min(1, Math.log10(Math.max(10, meta.subscribers)) / 7);
     const permitted = meta.bans_promo ? 0 : (meta.promo_rules.length ? 0.55 : 1);
-    const score = Math.round(100 * (0.35*relevance + 0.2*engagement + 0.15*reach) * (permitted || 0.01));
+    const evaluation = evaluateScoutCandidate({
+      query,
+      metadata: { display_name: meta.display_name, title: meta.title,
+        public_description: meta.public_description },
+      examples: cand.examples,
+      searchHits: cand.hits,
+      components: { relevance, engagement, reach, permitted },
+      bansPromo: meta.bans_promo,
+      promoRules: meta.promo_rules,
+    });
 
     results.push({
-      subreddit: cand.sub, score,
-      verdict: meta.bans_promo ? 'DO NOT POST — promotion banned'
-             : meta.promo_rules.length ? 'allowed with conditions — read the rules'
-             : 'no explicit promotion restriction',
+      subreddit: cand.sub, score: evaluation.score, verdict: evaluation.verdict,
+      recommended: evaluation.recommended,
       subscribers: meta.subscribers, search_hits: cand.hits,
       avg_comments: Math.round(cand.comment_sum / Math.max(1, cand.hits)),
       flair_required: meta.flair_required,
       promo_rules: meta.promo_rules, bans_promo: meta.bans_promo,
+      topical_fit: evaluation.topicalFit,
       components: { relevance: +relevance.toFixed(2), engagement: +engagement.toFixed(2),
-                    reach: +reach.toFixed(2), permitted },
+                    reach: +reach.toFixed(2), permitted,
+                    topical_fit: evaluation.topicalFit.score },
       examples: cand.examples,
     });
   }
 
   results.sort((a, b) => b.score - a.score);
+  // Backward compatibility: `postable` keeps its original rule-permitted/non-banned meaning.
+  // Campaign selection must use `recommended_count` and each result's `recommended` flag.
   const postable = results.filter((r) => !r.bans_promo);
+  const recommended = results.filter((r) => r.recommended);
+  const notRecommended = results.filter((r) => !r.bans_promo && !r.recommended);
   out({ ok: true, query, time_window: time, subreddits_examined: results.length,
         postable: postable.length, banned: results.length - postable.length,
-        note: 'Scores rank candidates; they do not grant permission. Read promo_rules before posting, and post distinct content per subreddit — identical cross-posts are the pattern spam filters look for.',
+        recommended_count: recommended.length, not_recommended: notRecommended.length,
+        note: '`postable` retains its rule-permitted/non-banned meaning for compatibility; campaign targets require recommended=true. Topical fit comes from community metadata, while example evidence is supporting-only. Read promo_rules before posting, and post distinct content per subreddit.',
         results: results.slice(0, limit) });
 }
 
@@ -824,54 +843,8 @@ async function cmdVoice(argv) {
     comments.push(...c.items);
   }
 
-  const titles = data.posts.map((p) => p.title);
-  const bodies = data.posts.filter((p) => p.is_self && p.body.length > 40).map((p) => p.body);
-  const words = (s) => s.toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [];
-  const STOP = new Set('the and for you your that this with have has are was but not from what all can will just like get about how why when who out one more some there their they them then than into out its it\'s i\'m i\'ve don\'t doesn\'t'.split(/\s+/));
-
-  // Distinctive vocabulary and recurring bigrams — the closest programmatic proxy for the
-  // shared references and running jokes a regular would recognise.
-  const freq = {}; const bigrams = {};
-  for (const t of [...titles, ...bodies, ...comments.map((c) => c.body)]) {
-    const w = words(t).filter((x) => !STOP.has(x));
-    w.forEach((x) => { freq[x] = (freq[x] || 0) + 1; });
-    for (let i = 0; i < w.length - 1; i++) { const b = `${w[i]} ${w[i+1]}`; bigrams[b] = (bigrams[b] || 0) + 1; }
-  }
-  const top = (o, k) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k).map(([t, c]) => ({ t, c }));
-  const pct = (arr, f) => Math.round(100 * arr.filter(f).length / Math.max(1, arr.length));
-  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length/2)] : 0; };
-
-  out({ ok: true, subreddit: sub, sort, time, sampled: data.posts.length,
-    title_shape: {
-      median_chars: med(titles.map((t) => t.length)),
-      pct_question: pct(titles, (t) => t.trim().endsWith('?')),
-      pct_first_person: pct(titles, (t) => /\b(I|I'm|I've|my|we|our)\b/i.test(t)),
-      pct_all_lowercase: pct(titles, (t) => t === t.toLowerCase()),
-      pct_has_number: pct(titles, (t) => /\d/.test(t)),
-      pct_colon_or_dash: pct(titles, (t) => /[:—–-]/.test(t)),
-    },
-    body_shape: {
-      self_post_pct: pct(data.posts, (p) => p.is_self),
-      median_chars: med(bodies.map((b) => b.length)),
-      pct_code_block: pct(bodies, (b) => /```|\n {4}\S/.test(b)),
-      pct_headers: pct(bodies, (b) => /^#{1,4}\s/m.test(b)),
-      pct_bold: pct(bodies, (b) => /\*\*/.test(b)),
-      pct_bullets: pct(bodies, (b) => /^[-*]\s/m.test(b)),
-      pct_links: pct(bodies, (b) => /https?:\/\//.test(b)),
-    },
-    comment_shape: {
-      sampled: comments.length,
-      median_chars: med(comments.map((c) => c.body.length)),
-      pct_under_200: pct(comments, (c) => c.body.length < 200),
-    },
-    distinctive_words: top(freq, 25),
-    recurring_phrases: top(bigrams, 18).filter((b) => b.c > 1),
-    flairs_used: top(data.posts.reduce((a, p) => (p.flair && (a[p.flair] = (a[p.flair]||0)+1), a), {}), 8),
-    samples: {
-      titles: data.posts.slice(0, 14).map((p) => ({ score: p.score, title: p.title })),
-      openings: bodies.slice(0, 8).map((b) => b.slice(0, 240).replace(/\s+/g, ' ')),
-      comments: comments.sort((a, b) => b.score - a.score).slice(0, 10),
-    },
+  const summary = summarizeVoice(data.posts, comments);
+  out({ ok: true, subreddit: sub, sort, time, sampled: data.posts.length, ...summary,
     note: 'Measurements only. Read the samples and write in that register — do not compute an average and imitate it.' });
 }
 
@@ -936,7 +909,8 @@ const table = {
 
 if (!cmd || cmd === '--help' || cmd === '-h' || !table[cmd]) {
   process.stdout.write(HELP);
-  process.exit(cmd && !table[cmd] ? EXIT.USAGE : EXIT.OK);
+  const helpRequested = !cmd || cmd === '--help' || cmd === '-h';
+  process.exit(helpRequested ? EXIT.OK : EXIT.USAGE);
 }
 
 table[cmd](argv).catch((e) => {

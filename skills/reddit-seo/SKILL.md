@@ -1,8 +1,8 @@
 ---
 name: reddit-seo
 description: >
-  Check whether a Reddit post or comment is actually visible to search engines and AI answer
-  engines — or silently held in the AutoMod queue earning nothing. Use this whenever someone asks
+  Check whether a Reddit post or comment is publicly live and marked robot-indexable — or silently
+  held in the AutoMod queue. Use this whenever someone asks
   about Reddit SEO, Reddit GEO, generative engine optimisation on Reddit, whether their Reddit post
   is indexed, why a Reddit post gets no traffic, whether a post was shadowbanned, removed, filtered,
   or "posted fine but nobody sees it". Also use it before posting, to check a subreddit's posting
@@ -13,25 +13,42 @@ description: >
   tool — this measures visibility that already exists.
 ---
 
-# Reddit SEO: is your post actually visible?
+# Reddit SEO: is your post live and robot-indexable?
 
 Reddit ranks well in Google and is heavily cited by AI answer engines, which is why people post
-there for visibility. The problem is that **a Reddit post can look completely successful and be
-worth nothing.** Large subreddits route new submissions through AutoMod, where they sit reachable
-by direct link but absent from listings and marked non-indexable. The write returns HTTP 200. The
-post loads when you open it. It earns zero.
+there for visibility. The problem is that **a Reddit post can look completely successful while it
+is absent from public listings and ineligible for robot indexing.** Large subreddits route new
+submissions through AutoMod, where they remain reachable by direct link but are marked
+non-indexable. The write returns HTTP 200. The post still loads when you open it directly.
 
 This skill measures that difference. It does not write content and does not do keyword research —
 it tells you whether content you already have can be seen.
 
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It passes four fabricated moderation
+shapes through the production visibility classifier and checks `live`, `automod_filtered`,
+`not_indexable`, and `removed` without Chrome or Reddit. A pass proves classification behavior
+only; it says nothing about the current state of a real permalink.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_seo` for this
+skill's evidence.
+
+An independent tester can submit the exact named verifier result through the
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Select the `reddit-seo` zero-input synthetic option only after running the installed copy. This
+proves installation and classification contracts, not the live state of a permalink.
+
+Live checks require Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile; see
+`references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
+
 ## The signal that matters
 
-Two fields on a post decide everything:
+Two fields expose that state:
 
 | field | meaning |
 |---|---|
 | `removed_by_category` | `null` = not removed. `automod_filtered` = sitting in the mod queue. Anything else = removed. |
-| `is_robot_indexable` | `false` = **no search engine and no AI answer engine will see it**, regardless of how the page looks to you. |
+| `is_robot_indexable` | `false` = Reddit marks the post ineligible for robot indexing; do not treat it as a searchable or answer-engine-visible page. |
 
 Measured on a real post minutes apart, before and after a moderator approved it:
 
@@ -40,9 +57,9 @@ removed_by_category: "automod_filtered"   →   null
 is_robot_indexable:  false                →   true
 ```
 
-Nothing about the post changed. A human approved it. Before that moment it was invisible to every
-crawler; after, it was indexable. If you are posting to Reddit for SEO or GEO, this is the only
-state worth tracking.
+Nothing about the post changed. A human approved it. Before that moment Reddit marked it
+non-indexable; after approval the field changed to `true`. If you are posting to Reddit for SEO or
+GEO, this is the state worth tracking.
 
 ## Check a post
 
@@ -64,7 +81,8 @@ Returns a `visibility` block:
 
 States: `live`, `automod_filtered`, `not_indexable`, `removed`.
 
-**Only `live` is worth anything for SEO or GEO.** Treat everything else as unpublished.
+**Only `live` proves the page is both public and marked robot-indexable.** Treat everything else as
+unpublished for SEO/GEO measurement.
 
 ## Check before you post
 
@@ -95,7 +113,8 @@ submission rather than posting it.
 The mechanics above are necessary but not sufficient. Three things decide whether Reddit content
 ranks, and only the first is technical:
 
-**Indexability.** Covered above. A filtered post is invisible; check it rather than assuming.
+**Indexability.** Covered above. A filtered post is not eligible for public robot indexing; check it
+rather than assuming.
 
 **Subreddit choice.** Subreddits differ enormously in how well they rank and how aggressively they
 filter. A large subreddit with strict AutoMod may deliver less indexable content than a smaller

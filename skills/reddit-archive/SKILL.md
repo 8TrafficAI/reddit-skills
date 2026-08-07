@@ -20,6 +20,21 @@ wrong. This skill handles all four, verified against live posts of each type.
 node scripts/rdtx.mjs archive <permalink> --out ./archive --comments 200
 ```
 
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It uses fabricated local fixtures to
+exercise production media planning—including galleries, video audio metadata, and crosspost-parent
+resolution—plus the shared runtime contracts. It makes no Reddit request or download and removes
+its temporary state. A pass proves installation and planning behavior only; it does not prove a
+live post can be fetched or that media bytes can be downloaded.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_archive` for this
+skill's evidence.
+
+An independent tester can submit the exact named verifier result through the
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Select the `reddit-archive` zero-input synthetic option only after running the installed copy. This
+proves installation and media-planning contracts, not a live fetch or downloaded media bytes.
+
 ## What you get
 
 ```

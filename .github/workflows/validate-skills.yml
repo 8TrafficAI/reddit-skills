@@ -10,15 +10,84 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      # skills 1.5.22 still emits telemetry in CI unless this is explicit.
+      DO_NOT_TRACK: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
+
+      - name: Keep validation installs out of skills.sh telemetry
+        run: test "$DO_NOT_TRACK" = '1'
+
+      - name: Validate Agent Plugins v1 and Agent Skills
+        env:
+          PLUGIN_SCHEMA_SHA256: 0a4aad95ce337878ad38802ebf0daa3fde76abe3f65400c86bcbb1ec0b3ab883
+          SKILLS_REF_COMMIT: 217be548739f21d6008915c29aefe320ea1a90af
+        run: |
+          curl --fail --silent --show-error \
+            https://agent-plugins.org/schemas/1.0.0/plugin.schema.json \
+            --output "$RUNNER_TEMP/plugin.schema.json"
+          echo "${PLUGIN_SCHEMA_SHA256}  $RUNNER_TEMP/plugin.schema.json" | sha256sum --check --status
+          npx --yes ajv-cli@5.0.0 validate --spec=draft2020 \
+            -s "$RUNNER_TEMP/plugin.schema.json" \
+            -d plugin.json
+          plugin_root=$(realpath .)
+          for required_path in plugin.json skills; do
+            resolved=$(realpath "$required_path")
+            case "$resolved" in
+              "$plugin_root"|"$plugin_root"/*) ;;
+              *) echo "::error::$required_path escapes the plugin root"; exit 1 ;;
+            esac
+          done
+          if [ -e .codex-plugin ] || [ -L .codex-plugin ]; then
+            echo "::error::.codex-plugin is not part of the portable Agent Plugins v1 layout"
+            exit 1
+          fi
+          # Agent Plugins v1 allows symlinks only when their resolved targets remain inside the
+          # plugin root. Check every shipped path, not only the fixed discovery entrypoints.
+          tracked_skill_count=0
+          while IFS= read -r -d '' package_path; do
+            if ! resolved=$(realpath "$package_path"); then
+              echo "::error::$package_path does not resolve to a package path"
+              exit 1
+            fi
+            case "$resolved" in
+              "$plugin_root"|"$plugin_root"/*) ;;
+              *) echo "::error::$package_path escapes the plugin root"; exit 1 ;;
+            esac
+            case "$package_path" in
+              SKILL.md|*/SKILL.md)
+                if [[ ! "$package_path" =~ ^skills/[^/]+/SKILL\.md$ ]]; then
+                  echo "::error::$package_path is not a direct-child Agent Plugins skill manifest"
+                  exit 1
+                fi
+                tracked_skill_count=$((tracked_skill_count + 1))
+                ;;
+            esac
+          done < <(git ls-files -z)
+          [ "$tracked_skill_count" -gt 0 ] || { echo "::error::no tracked skills/*/SKILL.md files"; exit 1; }
+          test -f plugin.json
+          test -d skills
+          test ! -e mcp.json || { echo "::error::mcp.json requires Agent Plugins MCP validation"; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/skills-ref"
+          "$RUNNER_TEMP/skills-ref/bin/pip" install --disable-pip-version-check \
+            "git+https://github.com/agentskills/agentskills.git@${SKILLS_REF_COMMIT}#subdirectory=skills-ref"
+          for skill_dir in skills/*; do
+            test -d "$skill_dir" || continue
+            "$RUNNER_TEMP/skills-ref/bin/skills-ref" validate "$skill_dir"
+          done
 
       - name: Every skill has a SKILL.md with the required frontmatter
         run: |
@@ -44,6 +113,183 @@ jobs:
             echo "  ok  $name"
           done
           exit $fail
+
+      - name: Tester report form preserves attribution and safety gates
+        run: |
+          ruby <<'RUBY'
+          require 'yaml'
+
+          path = '.github/ISSUE_TEMPLATE/scout-test.yml'
+          form = YAML.safe_load(File.read(path), permitted_classes: [], permitted_symbols: [], aliases: false)
+          abort 'issue form must be a mapping' unless form.is_a?(Hash)
+          abort 'issue form needs a name' unless form['name'].is_a?(String) && !form['name'].empty?
+          abort 'issue form must apply tester-report' unless Array(form['labels']).include?('tester-report')
+
+          fields = Array(form['body']).select { |item| item.is_a?(Hash) && item['id'] }
+          by_id = fields.to_h { |item| [item['id'], item] }
+          required = %w[completion subreddit verdict rule_check safety]
+          missing = required.reject { |id| by_id.key?(id) }
+          abort "missing required evidence fields: #{missing.join(', ')}" unless missing.empty?
+          required.reject { |id| id == 'safety' }.each do |id|
+            abort "#{id} must be required" unless by_id.dig(id, 'validations', 'required') == true
+          end
+
+          completion = by_id.fetch('completion')
+          expected_completion = [
+            'I installed and ran the read-only reddit-scout workflow',
+            'I installed reddit-scout but could not complete the run',
+            'I did not install or run reddit-scout'
+          ]
+          abort 'completion choices changed' unless completion.dig('attributes', 'options') == expected_completion
+          abort 'completion must require an explicit choice' if completion.fetch('attributes').key?('default')
+
+          expected_verdicts = [
+            'NOT RECOMMENDED — community topic mismatch',
+            'no explicit promotion restriction',
+            'allowed with conditions',
+            'DO NOT POST — promotion banned',
+            'command failed before a verdict'
+          ]
+          abort 'scout verdict choices changed' unless
+            by_id.dig('verdict', 'attributes', 'options') == expected_verdicts
+
+          safety = Array(by_id.dig('safety', 'attributes', 'options'))
+          abort 'safety confirmation needs exactly three required checks' unless
+            safety.length == 3 && safety.all? { |option| option['required'] == true }
+          safety_text = safety.map { |option| option.fetch('label') }.join("\n")
+          %w[independent non-internal maintainer bot deduplication].each do |term|
+            abort "scout evidence integrity must mention #{term}" unless safety_text.include?(term)
+          end
+
+          intro = Array(form['body']).select { |item| item.is_a?(Hash) && item['type'] == 'markdown' }
+            .map { |item| item.dig('attributes', 'value') }.compact.join("\n")
+          abort 'scout report must be candidate evidence, not automatic proof' unless
+            intro.include?('may support verified organic-user evidence') &&
+            intro.include?('label alone is not sufficient')
+
+          readme = File.read('README.md')
+          abort 'README must link the scout form' unless
+            readme.include?('issues/new?template=scout-test.yml')
+
+          puts '  ok  tester report form is parseable and evidence-gated'
+          RUBY
+
+      - name: Other Reddit skill reports stay named, fail-closed, and write-free
+        run: |
+          ruby <<'RUBY'
+          require 'yaml'
+
+          path = '.github/ISSUE_TEMPLATE/reddit-skill-installed-run.yml'
+          form = YAML.safe_load(File.read(path), permitted_classes: [], permitted_symbols: [], aliases: false)
+          abort 'installed-run form must be a mapping' unless form.is_a?(Hash)
+          abort 'installed-run form must apply only tester-report' unless form['labels'] == ['tester-report']
+
+          fields = Array(form['body']).select { |item| item.is_a?(Hash) && item['id'] }
+          by_id = fields.to_h { |item| [item['id'], item] }
+          required = %w[completion command boundary network exit_code stderr outcome mismatch environment safety]
+          missing = required.reject { |id| by_id.key?(id) }
+          abort "installed-run form missing fields: #{missing.join(', ')}" unless missing.empty?
+          required.reject { |id| id == 'safety' }.each do |id|
+            abort "#{id} must be required" unless by_id.dig(id, 'validations', 'required') == true
+          end
+
+          completion = by_id.fetch('completion')
+          expected_completion = [
+            'Installed and ran reddit-post zero-input synthetic verifier',
+            'Installed and ran reddit-seo zero-input synthetic verifier',
+            'Installed and ran reddit-scout zero-input synthetic verifier',
+            'Installed and ran reddit-voice zero-input synthetic verifier',
+            'Installed and ran reddit-archive zero-input synthetic verifier',
+            'Installed and ran reddit-post as a dry run without --yes',
+            'Installed and ran reddit-seo as a read-only visibility check',
+            'Installed and ran reddit-voice as a read-only community-register check',
+            'Installed and ran reddit-archive against one public post without any Reddit write',
+            'Installed reddit-post, but did not complete its evaluation',
+            'Installed reddit-seo, but did not complete its evaluation',
+            'Installed reddit-scout, but did not complete its evaluation',
+            'Installed reddit-voice, but did not complete its evaluation',
+            'Installed reddit-archive, but did not complete its evaluation',
+            'Installation failed before reddit-post could run',
+            'Installation failed before reddit-seo could run',
+            'Installation failed before reddit-scout could run',
+            'Installation failed before reddit-voice could run',
+            'Installation failed before reddit-archive could run'
+          ]
+          abort 'completion choices changed' unless completion.dig('attributes', 'options') == expected_completion
+          abort 'completion must require an explicit choice' if completion.fetch('attributes').key?('default')
+
+          boundary = by_id.fetch('boundary')
+          expected_boundary = [
+            'Matched - no Reddit post, comment, vote, message, follow, or moderation action was created',
+            'Mismatch - the run attempted or created a Reddit write',
+            'Not checked - the evaluation did not complete'
+          ]
+          abort 'write-boundary choices changed' unless boundary.dig('attributes', 'options') == expected_boundary
+          abort 'write boundary must require an explicit choice' if boundary.fetch('attributes').key?('default')
+
+          network = by_id.fetch('network')
+          expected_network = [
+            'Matched - zero-input synthetic verifier made no network request',
+            'Matched - reddit-post dry run made no Reddit network request',
+            'Matched - a read-only skill made only its documented public Reddit reads',
+            'Mismatch - the run made an undocumented Reddit network request',
+            'Not checked - the evaluation did not complete'
+          ]
+          abort 'network-boundary choices changed' unless network.dig('attributes', 'options') == expected_network
+          abort 'network boundary must require an explicit choice' if network.fetch('attributes').key?('default')
+
+          outcome_placeholder = by_id.dig('outcome', 'attributes', 'placeholder')
+          outcome_description = by_id.dig('outcome', 'attributes', 'description')
+          abort 'synthetic outcome must require complete stdout and named functional evidence' unless
+            outcome_description.include?('complete one-line JSON stdout unchanged') &&
+            outcome_description.include?('matching functional.reddit_* object')
+          abort 'synthetic outcome example must use nested named evidence paths' unless
+            outcome_placeholder.include?('static.installed_skill=reddit-scout') &&
+            outcome_placeholder.include?('functional.reddit_scout.') &&
+            outcome_placeholder.include?('guards.network_guard_trips=0')
+
+          safety = Array(by_id.dig('safety', 'attributes', 'options'))
+          abort 'all five safety confirmations must be required' unless
+            safety.length == 5 && safety.all? { |option| option['required'] == true }
+          safety_text = safety.map { |option| option.fetch('label') }.join("\n")
+          %w[exact independently --yes public cookies synthetic].each do |term|
+            abort "safety confirmations must mention #{term}" unless safety_text.downcase.include?(term.downcase)
+          end
+
+          readme = File.read('README.md')
+          abort 'README must link the installed-run form' unless
+            readme.include?('issues/new?template=reddit-skill-installed-run.yml')
+          %w[reddit-post reddit-seo reddit-voice reddit-archive].each do |skill|
+            abort "README must include #{skill} evaluation" unless readme.include?("| `#{skill}` |")
+          end
+          %w[reddit-post reddit-seo reddit-scout reddit-voice reddit-archive].each do |skill|
+            skill_text = File.read("skills/#{skill}/SKILL.md")
+            abort "#{skill} must link the installed-run report" unless
+              skill_text.include?('issues/new?template=reddit-skill-installed-run.yml')
+          end
+
+          puts '  ok  five named zero-input and four live installed-run paths are fail-closed'
+          RUBY
+
+      - name: Reddit-post public tester command is a real dry run
+        run: |
+          output=$(RDTX_STATE_DIR="$RUNNER_TEMP/rdtx-public-dry-run" \
+            RDTX_CDP_PORT=1 \
+            RDTX_AGENT_BROWSER="$RUNNER_TEMP/must-not-run-agent-browser" \
+            node skills/reddit-post/scripts/rdtx.mjs submit testsub \
+            'Synthetic dry-run title' \
+            --text 'Synthetic body for a local zero-write package check.')
+          node -e '
+            const result = JSON.parse(process.argv[1]);
+            if (result.ok !== true || result.dry_run !== true) process.exit(1);
+            if (result.plan?.action !== "submit" || result.plan?.subreddit !== "testsub") process.exit(1);
+            if (result.plan?.remote_checks?.flair_resolution !== "not_run") process.exit(1);
+            if (result.plan?.remote_checks?.post_requirements !== "not_run") process.exit(1);
+            if (!String(result.note).includes("No Reddit request was made")) process.exit(1);
+          ' "$output"
+          grep -q 'no browser command or Reddit request is made' skills/reddit-post/SKILL.md
+          grep -q 'plan.remote_checks' skills/reddit-post/SKILL.md
+          echo '  ok  public reddit-post evaluation stayed local and dry-run only'
 
       - name: skills.sh.json is valid and references only real skills
         run: |
@@ -80,6 +326,50 @@ jobs:
             bash -n "$f" && echo "  ok  $f" || { echo "::error::$f failed bash -n"; fail=1; }
           done < <(find skills -name '*.sh')
           exit $fail
+
+      - name: Offline rdtx regressions
+        run: node --test packages/rdtx/*.test.mjs
+
+      - name: Five-skill synthetic proof is deterministic, attributed, and documented
+        run: |
+          test -f media/reddit-five-contract-proof.svg
+          test -f media/reddit-five-contract-proof.png
+          for skill in reddit-archive reddit-post reddit-scout reddit-seo reddit-voice; do
+            first="$RUNNER_TEMP/$skill-proof.json"
+            second="$RUNNER_TEMP/$skill-proof-repeat.json"
+            stderr="$RUNNER_TEMP/$skill-proof.stderr"
+            (cd "skills/$skill" && node scripts/verify-synthetic.mjs) > "$first" 2> "$stderr"
+            (cd "skills/$skill" && node scripts/verify-synthetic.mjs) > "$second"
+            test ! -s "$stderr"
+            test "$(wc -l < "$first" | tr -d ' ')" = 1
+            cmp "$first" "$second"
+            node - "$skill" "$first" <<'NODE'
+          const fs = require('node:fs');
+          const [skill, proofPath] = process.argv.slice(2);
+          const raw = fs.readFileSync(proofPath, 'utf8');
+          const proof = JSON.parse(raw);
+          if (proof.passed !== true || proof.static.installed_skill !== skill) process.exit(1);
+          if (proof.static.manifest_name_matches_directory !== true) process.exit(1);
+          if (proof.guards.credential_env_exposed !== false) process.exit(1);
+          if (proof.guards.network_guard_armed !== true) process.exit(1);
+          if (proof.guards.network_guard_scope !== 'verifier_and_dry_run') process.exit(1);
+          if (proof.guards.network_guard_trips !== 0) process.exit(1);
+          if (proof.guards.agent_browser_guard_trips !== 0) process.exit(1);
+          if (proof.functional.reddit_post.audit_executed_entries !== 0) process.exit(1);
+          if (proof.temporary_state_removed !== true) process.exit(1);
+          if (/synthetic-source-canary|"\/(?:Users|home|tmp)\//iu.test(raw)) process.exit(1);
+          NODE
+          done
+          expected=$(python3 - <<'PY'
+          from pathlib import Path
+          text = Path('README.md').read_text()
+          marker = 'Expected stdout for the `reddit-scout` installed copy (one line):\n\n```json\n'
+          print(text.split(marker, 1)[1].split('\n```', 1)[0])
+          PY
+          )
+          actual=$(cat "$RUNNER_TEMP/reddit-scout-proof.json")
+          test "$actual" = "$expected"
+          echo '  ok  all five installed copies emitted their exact zero-input proof'
 
       - name: No credentials or internal research committed
         run: |
@@ -124,13 +414,33 @@ jobs:
           cd "$work"
           # `--yes` is the skills CLI's own flag, distinct from npx's: without it the CLI
           # stops on an interactive "Installation scope" prompt that CI can never answer.
-          npx --yes skills add "./repo" --agent claude-code --yes 2>&1 | tee out.txt
+          npx --yes skills@1.5.22 add "./repo" --agent claude-code --yes 2>&1 | tee out.txt
           grep -q "Installation complete" out.txt || { echo "::error::skills add did not complete"; exit 1; }
-          for f in SKILL.md scripts/rdtx.mjs references/browser-session.md; do
-            [ -f ".claude/skills/reddit-post/$f" ] || { echo "::error::installed skill missing $f"; exit 1; }
+          for skill_dir in repo/skills/*; do
+            skill_name=$(basename "$skill_dir")
+            installed=".claude/skills/$skill_name"
+            for f in SKILL.md scripts/rdtx.mjs scripts/rdtx-contracts.mjs \
+              scripts/scout-ranking.mjs scripts/verify-synthetic.mjs references/browser-session.md; do
+              [ -f "$installed/$f" ] || {
+                echo "::error::installed $skill_name is missing $f"
+                exit 1
+              }
+            done
+            "$RUNNER_TEMP/skills-ref/bin/skills-ref" validate "$installed"
+            node --check "$installed/scripts/rdtx.mjs"
+            (cd "$installed" && node scripts/rdtx.mjs --help) | grep -q "rdtx submit" || {
+              echo "::error::installed $skill_name CLI does not expose its own surface"
+              exit 1
+            }
+            proof=$(cd "$installed" && node scripts/verify-synthetic.mjs)
+            node -e '
+              const [skill, raw] = process.argv.slice(1);
+              const result = JSON.parse(raw);
+              if (result.passed !== true || result.static.installed_skill !== skill) process.exit(1);
+              if (result.guards.credential_env_exposed !== false) process.exit(1);
+              if (result.guards.network_guard_scope !== "verifier_and_dry_run") process.exit(1);
+              if (result.guards.network_guard_trips !== 0) process.exit(1);
+              if (result.functional.reddit_post.audit_executed_entries !== 0) process.exit(1);
+            ' "$skill_name" "$proof"
+            echo "  ok  installed and self-contained: $skill_name"
           done
-          node --check .claude/skills/reddit-post/scripts/rdtx.mjs
-          # A skill must be self-contained: the installed copy has to run on its own.
-          node .claude/skills/reddit-post/scripts/rdtx.mjs --help | grep -q "rdtx submit" \
-            || { echo "::error::installed CLI does not expose its own surface"; exit 1; }
-          echo "  ok  installed and self-contained"

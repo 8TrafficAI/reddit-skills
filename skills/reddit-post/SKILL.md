@@ -37,6 +37,9 @@ so there's no auth protocol to reimplement or keep in sync.
 
 ## Setup, once
 
+Live commands require Node.js 18+, `agent-browser`, and the user's own logged-in Chrome profile;
+see `references/browser-session.md`. The synthetic verifier needs only Node.js 18+.
+
 ```bash
 node scripts/rdtx.mjs launch    # Chrome with a debug port, no automation flags
 node scripts/rdtx.mjs login     # the human logs in by hand
@@ -45,6 +48,21 @@ node scripts/rdtx.mjs doctor    # cdp / challenge / login, reported separately
 
 `rdtx` never handles the password. `doctor` reports each layer independently, so a failure tells
 you which one broke.
+
+## Verify the installed runtime without Reddit
+
+Run `node scripts/verify-synthetic.mjs` with no arguments. It starts the production `submit` CLI
+without `--yes`, checks the real temporary audit entry and both `remote_checks`, and arms guards
+that fail if the CLI tries to reach a network or `agent-browser`. It also exercises the other
+shared Reddit contracts with fabricated fixtures. A pass proves the local dry-run boundary only;
+it does not authorize or prove a real Reddit write.
+Overall `passed` is the AND of all five shared checks; inspect `functional.reddit_post` for this
+skill's evidence.
+
+An independent tester can submit the exact named verifier result through the
+[structured installed-run report](https://github.com/L4A-ai/reddit-skills/issues/new?template=reddit-skill-installed-run.yml).
+Select the `reddit-post` zero-input synthetic option only after running the installed copy. This
+proves installation and local contract behavior, not a live Reddit write.
 
 ## Commands
 
@@ -67,8 +85,10 @@ node scripts/rdtx.mjs submit test "My title" --text "Body" --yes  # actually pos
 
 An agent composing a post will often run the command just to inspect the payload. A tool that
 posts on first invocation turns that into a public, hard-to-undo action. The dry run returns the
-exact payload so the subreddit, title, and body can be confirmed before anything leaves the
-machine. Both dry runs and real writes append to `~/.rdtx/audit.jsonl` with `executed: true|false`.
+requested payload so the subreddit, title, body, URL, and requested flair can be confirmed before
+anything leaves the machine. It is fully local: no browser command or Reddit request is made, and
+both entries in `plan.remote_checks` report `not_run`. Both dry runs and real writes append to
+`~/.rdtx/audit.jsonl` with `executed: true|false`.
 
 ## Flair is required in most large subreddits
 
@@ -76,9 +96,10 @@ machine. Both dry runs and real writes append to `~/.rdtx/audit.jsonl` with `exe
 node scripts/rdtx.mjs submit ClaudeAI "Title" --text "Body" --flair "Skills" --yes
 ```
 
-`submit` resolves flair by name and checks `is_flair_required` **before** writing, so a missing
-flair fails locally rather than being rejected by Reddit after the fact. A wrong name returns the
-subreddit's actual flair list.
+After explicit `--yes` confirmation, `submit` resolves flair by name and checks
+`is_flair_required` **before** the write request, so a missing flair fails before Reddit creates a
+post. A wrong name returns the subreddit's actual flair list. The default dry run deliberately
+does not perform either remote check; it reports the requested flair for review instead.
 
 ## A 200 is not proof — this is the part people miss
 
