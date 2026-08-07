@@ -29,7 +29,7 @@ installed skill directory and, from that directory, run exactly
 or the network. Return the verifier stdout unchanged.
 ```
 
-![Five Reddit skill contracts checked locally with no Chrome, Reddit request, or write](media/reddit-five-contract-proof.png)
+[![Five Reddit skill contracts checked locally with no Chrome, Reddit request, or write](media/reddit-five-contract-proof.png)](media/reddit-five-contract-proof.svg)
 
 Expected stdout for the `reddit-scout` installed copy (one line):
 

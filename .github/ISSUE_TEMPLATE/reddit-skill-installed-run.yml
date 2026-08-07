@@ -12,7 +12,11 @@ body:
         A report is count-eligible only when the completion choice explicitly says you
         **installed and ran** the exact skill. Install-only and failed attempts are useful
         feedback, but do not count as completed runs. The `tester-report` label alone is
-        not evidence.
+        not evidence. Only for a completed-run choice, the reporter must also separately
+        attest that this was their own independent, non-internal use and that they are not
+        a maintainer, teammate, or internal tester. The required attestations are written
+        conditionally so an incomplete attempt can still be reported truthfully; none is
+        selected automatically, and they do not make an incomplete report count-eligible.
 
         The zero-input verifier is valid installed-and-ran contract evidence for any of
         the five named skills. It uses fabricated fixtures and cannot prove current rules,
@@ -109,7 +113,7 @@ body:
     id: outcome
     attributes:
       label: One compact observed outcome
-      description: For a zero-input verifier selection, paste its complete one-line JSON stdout unchanged so the matching functional.reddit_* object, installed skill, guards, and aggregate pass remain reviewable. For a live/read-only selection, report only its documented key fields.
+      description: For a zero-input verifier selection, paste its complete one-line JSON stdout unchanged so the matching functional.reddit_* object, installed skill, guards, and aggregate pass remain reviewable. For a live/read-only selection, report only its documented key fields. For an incomplete or failed attempt, report the last observed result or enter "not observed".
       placeholder: 'Example path check: static.installed_skill=reddit-scout; functional.reddit_scout.example_only_rejected=true; guards.network_guard_trips=0; passed=true'
     validations:
       required: true
@@ -137,7 +141,11 @@ body:
     attributes:
       label: Safety and evidence confirmation
       options:
-        - label: My completion choice names the exact skill I independently installed and ran.
+        - label: If I selected a completed "Installed and ran" choice, I independently installed and actually ran the exact named skill; this is my own run, not a copied, simulated, reused, bot, or CI result.
+          required: true
+        - label: If I selected a completed "Installed and ran" choice, I ran that skill for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.
+          required: true
+        - label: If I selected a completed "Installed and ran" choice, I am not a maintainer, teammate, or internal tester for this skill or an L4A-ai repository.
           required: true
         - label: I did not pass --yes to rdtx or create a Reddit post, comment, vote, message, follow, or moderation action.
           required: true
