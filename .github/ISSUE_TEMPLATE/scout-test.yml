@@ -12,8 +12,11 @@ body:
 
         A completed report may support verified organic-user evidence only after the
         maintainer confirms that the tester is independent and non-internal, deduplicates
-        the account, and checks the required fields. A completion choice or `tester-report`
-        label alone is not sufficient. Scores, stars, and inferred usage do not count.
+        the account, and checks every required attestation. The reporter must separately
+        confirm an actual independent run, their own non-internal purpose, and that they
+        are not a maintainer, teammate, or internal tester. No attestation is selected
+        automatically. A completion choice or `tester-report` label alone is not sufficient.
+        Scores, stars, and inferred usage do not count.
 
   - type: dropdown
     id: completion
@@ -82,5 +85,9 @@ body:
           required: true
         - label: I removed account names, cookies, tokens, browser-profile paths, and other private data from this public report.
           required: true
-        - label: This is my own independent, non-internal run; I am not reporting a maintainer, team, bot, CI, copied, or simulated result, and I understand the report is still subject to deduplication.
+        - label: I independently installed and actually ran reddit-scout; this is my own run, not a copied, simulated, reused, bot, or CI result.
+          required: true
+        - label: I ran reddit-scout for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.
+          required: true
+        - label: I am not a maintainer, teammate, or internal tester for reddit-scout or an L4A-ai repository, and I understand this report is still subject to deduplication.
           required: true
