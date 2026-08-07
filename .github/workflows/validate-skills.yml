@@ -148,18 +148,25 @@ jobs:
             'no explicit promotion restriction',
             'allowed with conditions',
             'DO NOT POST — promotion banned',
-            'command failed before a verdict'
+            'command failed before a verdict',
+            'not run — no reddit-scout verdict was observed'
           ]
           abort 'scout verdict choices changed' unless
             by_id.dig('verdict', 'attributes', 'options') == expected_verdicts
+          abort 'scout verdict must require an explicit choice' if
+            by_id.fetch('verdict').fetch('attributes').key?('default')
+
+          abort 'not-run reports need truthful required-field values' unless
+            by_id.dig('subreddit', 'attributes', 'description').include?('enter "not run"') &&
+            by_id.dig('rule_check', 'attributes', 'description').include?('enter "not observed"')
 
           safety = Array(by_id.dig('safety', 'attributes', 'options'))
           expected_safety = [
-            'I used only the read-only scout workflow and did not post, comment, vote, or message anyone for this test.',
+            'If I used reddit-scout in this attempt, I used only its read-only workflow; I did not post, comment, vote, or message anyone for this test.',
             'I removed account names, cookies, tokens, browser-profile paths, and other private data from this public report.',
-            'I independently installed and actually ran reddit-scout; this is my own run, not a copied, simulated, reused, bot, or CI result.',
-            'I ran reddit-scout for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.',
-            'I am not a maintainer, teammate, or internal tester for reddit-scout or an L4A-ai repository, and I understand this report is still subject to deduplication.'
+            'If I selected the completed-run choice, I independently installed and actually ran reddit-scout; this is my own run, not a copied, simulated, reused, bot, or CI result.',
+            'If I selected the completed-run choice, I ran reddit-scout for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.',
+            'If I selected the completed-run choice, I am not a maintainer, teammate, or internal tester for reddit-scout or an L4A-ai repository, and I understand this report is still subject to deduplication.'
           ]
           expected_safety_options = expected_safety.map { |label| { 'label' => label, 'required' => true } }
           abort 'scout safety/evidence attestations changed, became optional, or gained defaults' unless
@@ -246,7 +253,8 @@ jobs:
           outcome_description = by_id.dig('outcome', 'attributes', 'description')
           abort 'synthetic outcome must require complete stdout and named functional evidence' unless
             outcome_description.include?('complete one-line JSON stdout unchanged') &&
-            outcome_description.include?('matching functional.reddit_* object')
+            outcome_description.include?('matching functional.reddit_* object') &&
+            outcome_description.include?('enter "not observed"')
           abort 'synthetic outcome example must use nested named evidence paths' unless
             outcome_placeholder.include?('static.installed_skill=reddit-scout') &&
             outcome_placeholder.include?('functional.reddit_scout.') &&
@@ -254,9 +262,9 @@ jobs:
 
           safety = Array(by_id.dig('safety', 'attributes', 'options'))
           expected_safety = [
-            'I independently installed and actually ran the exact named skill selected above; this is my own run, not a copied, simulated, reused, bot, or CI result.',
-            'I ran that skill for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.',
-            'I am not a maintainer, teammate, or internal tester for this skill or an L4A-ai repository.',
+            'If I selected a completed "Installed and ran" choice, I independently installed and actually ran the exact named skill; this is my own run, not a copied, simulated, reused, bot, or CI result.',
+            'If I selected a completed "Installed and ran" choice, I ran that skill for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.',
+            'If I selected a completed "Installed and ran" choice, I am not a maintainer, teammate, or internal tester for this skill or an L4A-ai repository.',
             'I did not pass --yes to rdtx or create a Reddit post, comment, vote, message, follow, or moderation action.',
             'I used no Reddit content, or only public Reddit content, and did not attach archived content or local output files.',
             'I removed account names, cookies, tokens, browser-profile paths, local paths, and private content.',

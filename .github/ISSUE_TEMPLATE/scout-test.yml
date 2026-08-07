@@ -12,11 +12,13 @@ body:
 
         A completed report may support verified organic-user evidence only after the
         maintainer confirms that the tester is independent and non-internal, deduplicates
-        the account, and checks every required attestation. The reporter must separately
-        confirm an actual independent run, their own non-internal purpose, and that they
-        are not a maintainer, teammate, or internal tester. No attestation is selected
-        automatically. A completion choice or `tester-report` label alone is not sufficient.
-        Scores, stars, and inferred usage do not count.
+        the account, and checks every required attestation. Only when the completed-run
+        choice is selected must the reporter separately confirm an actual independent run,
+        their own non-internal purpose, and that they are not a maintainer, teammate, or
+        internal tester. The required attestations are conditional so failed and not-run
+        attempts can still be reported truthfully. No attestation is selected automatically.
+        A completion choice or `tester-report` label alone is not sufficient. Scores,
+        stars, and inferred usage do not count.
 
   - type: dropdown
     id: completion
@@ -33,9 +35,9 @@ body:
   - type: input
     id: subreddit
     attributes:
-      label: Subreddit tested
-      description: Enter only the public subreddit name, for example r/ClaudeCode.
-      placeholder: r/example
+      label: Subreddit tested or not run
+      description: Enter only the public subreddit name, for example r/ClaudeCode. If no subreddit was tested, enter "not run".
+      placeholder: r/example or not run
     validations:
       required: true
 
@@ -43,13 +45,14 @@ body:
     id: verdict
     attributes:
       label: Scout verdict
-      description: Select the verdict shown by the skill.
+      description: Select the verdict shown by the skill, or state that no verdict was observed.
       options:
         - NOT RECOMMENDED — community topic mismatch
         - no explicit promotion restriction
         - allowed with conditions
         - DO NOT POST — promotion banned
         - command failed before a verdict
+        - not run — no reddit-scout verdict was observed
     validations:
       required: true
 
@@ -57,7 +60,7 @@ body:
     id: rule_check
     attributes:
       label: One rule or topical-fit signal that was correct or wrong
-      description: Compare the output with current public rules and community metadata, then identify one concrete match or mismatch.
+      description: Compare the output with current public rules and community metadata, then identify one concrete match or mismatch. If no rule signal was observed, enter "not observed".
       placeholder: "Correct: its public description is about gaming, so one incidental API post did not make the community a campaign target."
     validations:
       required: true
@@ -81,13 +84,13 @@ body:
     attributes:
       label: Safety confirmation
       options:
-        - label: I used only the read-only scout workflow and did not post, comment, vote, or message anyone for this test.
+        - label: If I used reddit-scout in this attempt, I used only its read-only workflow; I did not post, comment, vote, or message anyone for this test.
           required: true
         - label: I removed account names, cookies, tokens, browser-profile paths, and other private data from this public report.
           required: true
-        - label: I independently installed and actually ran reddit-scout; this is my own run, not a copied, simulated, reused, bot, or CI result.
+        - label: If I selected the completed-run choice, I independently installed and actually ran reddit-scout; this is my own run, not a copied, simulated, reused, bot, or CI result.
           required: true
-        - label: I ran reddit-scout for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.
+        - label: If I selected the completed-run choice, I ran reddit-scout for my own non-internal purpose, independently of any L4A maintenance, team, campaign, or internal testing work.
           required: true
-        - label: I am not a maintainer, teammate, or internal tester for reddit-scout or an L4A-ai repository, and I understand this report is still subject to deduplication.
+        - label: If I selected the completed-run choice, I am not a maintainer, teammate, or internal tester for reddit-scout or an L4A-ai repository, and I understand this report is still subject to deduplication.
           required: true
