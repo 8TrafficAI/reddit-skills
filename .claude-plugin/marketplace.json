@@ -1,0 +1,22 @@
+{
+  "name": "reddit-skills",
+  "owner": {
+    "name": "L4A AI",
+    "url": "https://github.com/L4A-ai"
+  },
+  "plugins": [
+    {
+      "name": "reddit-skills",
+      "source": "./",
+      "description": "Reddit research, posting, visibility, community voice, and archival skills: reddit-post, reddit-scout, reddit-seo, reddit-voice, reddit-archive.",
+      "version": "0.1.0",
+      "author": {
+        "name": "L4A AI",
+        "url": "https://github.com/L4A-ai"
+      },
+      "homepage": "https://github.com/L4A-ai/reddit-skills",
+      "license": "MIT",
+      "keywords": ["reddit", "agent-skills", "research", "publishing", "archive"]
+    }
+  ]
+}
