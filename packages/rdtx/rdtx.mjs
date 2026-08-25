@@ -855,6 +855,117 @@ async function cmdAudit() {
   out({ ok: true, count: lines.length, entries: lines.slice(-30).map((l) => JSON.parse(l)) });
 }
 
+async function cmdDm(argv) {
+  // One recipient per invocation, by design. There is no --from-file and no
+  // list input: a CLI that accepts a list of strangers is a spam tool, and the
+  // thing that makes DMs work at all is that each one is worth sending.
+  const to = String(argv._[0] || '').replace(/^\/?u\//i, '').replace(/^@/, '').trim();
+  const subject = argv.subject ?? argv._[1];
+  const text = argv.text ?? argv._[2];
+
+  if (!to || !subject || !text) {
+    log('usage: rdtx dm <username> --subject "<subject>" --text "<body>" [--yes]');
+    process.exit(EXIT.USAGE);
+  }
+  if (String(subject).length > 100) {
+    out({ ok: false, error: 'subject_too_long', limit: 100, got: String(subject).length });
+    process.exit(EXIT.USAGE);
+  }
+
+  const plan = { action: 'dm', to, subject: String(subject), text: String(text) };
+
+  if (!argv.yes) {
+    audit({ ...plan, executed: false, reason: 'dry-run' });
+    out({ ok: true, dry_run: true, plan, note: 'Nothing was sent. No Reddit request was made. Re-run with --yes to execute.' });
+    return process.exit(EXIT.DRYRUN);
+  }
+
+  const auth = await getCsrf();
+  if (!auth.name) {
+    out({ ok: false, error: 'not_logged_in', hint: 'run: rdtx login' });
+    process.exit(EXIT.AUTH);
+  }
+  if (auth.name.toLowerCase() === to.toLowerCase()) {
+    out({ ok: false, error: 'cannot_dm_self', account: auth.name });
+    process.exit(EXIT.USAGE);
+  }
+
+  await pace('write');
+
+  const payload = JSON.stringify({ to, subject: String(subject), text: String(text), modhash: auth.modhash || '' });
+  const res = await evalInPage(`(async () => {
+    const p = ${payload};
+    const body = new URLSearchParams({
+      api_type: 'json', to: p.to, subject: p.subject, text: p.text,
+      ...(p.modhash ? { uh: p.modhash } : {}),
+    });
+    const r = await __rf('/api/compose', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json',
+                 'X-Requested-With': 'XMLHttpRequest' },
+      body: body.toString(),
+    });
+    const raw = await r.text();
+    let parsed = null; try { parsed = JSON.parse(raw); } catch(e) {}
+    return { status: r.status, raw: raw.slice(0, 1200), parsed };
+  })()`);
+
+  const errors = res.parsed?.json?.errors ?? [];
+
+  if (res.status !== 200 || errors.length) {
+    // Reddit reports every DM refusal as a 200 with an errors array, so the
+    // status code alone tells you nothing. These three are the ones worth
+    // distinguishing because each implies a different next step.
+    const code = String(errors[0]?.[0] ?? '').toUpperCase();
+    const known = {
+      RATELIMIT: 'rate_limited',
+      USER_DOESNT_EXIST: 'no_such_user',
+      NOT_WHITELISTED_BY_USER_MESSAGE: 'recipient_blocks_dms',
+    }[code] ?? null;
+    audit({ ...plan, executed: false, reason: known ?? 'failed', status: res.status, errors });
+    out({ ok: false, sent: false, error: known ?? 'send_failed', status: res.status, errors, raw: res.raw });
+    process.exit(EXIT.FAILED);
+  }
+
+  // A 200 with no errors is Reddit accepting the request, not proof of delivery.
+  // The message showing up in your own sent folder is. Same reason `submit`
+  // insists on a canonical URL instead of trusting the response.
+  await pace('read');
+  const check = await evalInPage(`(async () => {
+    const r = await __rf('/message/sent.json?limit=10', {credentials:'include', headers:{'Accept':'application/json'}});
+    const d = await r.json();
+    const kids = (d?.data?.children ?? []).map((c) => c.data);
+    return kids.map((m) => ({ id: m.name, dest: m.dest, subject: m.subject, created: m.created_utc }));
+  })()`);
+
+  const match = (check ?? []).find(
+    (m) => String(m.dest || '').toLowerCase() === to.toLowerCase() && m.subject === String(subject),
+  ) ?? null;
+
+  audit({ ...plan, executed: true, message_id: match?.id ?? null, verified_in_sent: Boolean(match) });
+  out({
+    ok: true, sent: true, to, subject: String(subject),
+    message_id: match?.id ?? null,
+    verified_in_sent: Boolean(match),
+    note: match ? undefined : 'Reddit accepted the message but it is not in /message/sent yet. Re-check with: rdtx sent',
+  });
+  process.exit(EXIT.OK);
+}
+
+async function cmdSent(argv) {
+  const limit = Math.min(Number(argv.limit ?? 25), 100);
+  const res = await evalInPage(`(async () => {
+    const r = await __rf('/message/sent.json?limit=${limit}', {credentials:'include', headers:{'Accept':'application/json'}});
+    const d = await r.json();
+    return (d?.data?.children ?? []).map((c) => ({
+      id: c.data.name, to: c.data.dest, subject: c.data.subject,
+      body: (c.data.body || '').slice(0, 300),
+      sent_utc: c.data.created_utc,
+    }));
+  })()`);
+  out({ ok: true, count: (res ?? []).length, sent: res ?? [] });
+}
+
 // ------------------------------------------------------------------------- main
 
 function parseArgs(raw) {
@@ -882,6 +993,9 @@ const HELP = `rdtx — Reddit write CLI for agents, over your own logged-in Chro
       --text <body>                    self post
       --url <link>                     link post
   rdtx comment <permalink|tN_id> <text>  comment/reply    (dry-run unless --yes)
+  rdtx dm <user> --subject <s> --text <b>  direct message (dry-run unless --yes)
+                                       one recipient per call; verified in /message/sent
+  rdtx sent [--limit n]                your sent messages (verification)
   rdtx read <permalink>                read a post + comments (verification)
   rdtx archive <permalink> [...]       full bundle: text, comments, images,
       --out <dir> --comments <n>       galleries, v.redd.it video (audio merged)
@@ -903,6 +1017,7 @@ const argv = parseArgs(rest);
 const table = {
   launch: cmdLaunch, login: cmdLogin, doctor: cmdDoctor,
   submit: cmdSubmit, comment: cmdComment, reply: cmdComment,
+  dm: cmdDm, message: cmdDm, sent: cmdSent,
   read: cmdRead, archive: cmdArchive, inbox: cmdInbox, me: cmdMe,
   requirements: cmdRequirements, reqs: cmdRequirements, scout: cmdScout, voice: cmdVoice, audit: cmdAudit,
 };
